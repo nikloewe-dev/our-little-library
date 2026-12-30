@@ -79,7 +79,13 @@ const Settings = (() => {
       toast(`${Format.count(count, 'Eintrag zählt', 'Einträge zählen')} jetzt zu ${name}.`);
     };
     const places = Parts.locations(), groups = Library.duplicates().length;
+    const change = async (who) => {
+      try { await Library.usePerson(who); } catch (error) { toast(`Nicht gespeichert: ${error.message}`); }
+      App.refresh();
+    };
     const node = el('div', { className: 'settings' },
+      Parts.section('Ansicht', choice('Ansicht', Library.people(), Library.person(), change),
+        el('p', { className: 'muted', textContent: 'Status, Bewertung, Notizen und Zitate führt die App für jede Person getrennt. Startseite, Filter und Vorschläge richten sich nach der Ansicht. Die Wahl bleibt auf diesem Gerät gespeichert.' })),
       Parts.section('Sicherung', el('p', { className: 'muted', textContent: 'Alles liegt nur auf diesem Gerät. Speichere eine Sicherung und lade sie auf einem anderen Gerät, um die Bibliothek dorthin zu bringen. Beim Laden wird zusammengeführt; bei jedem Eintrag gilt die neuere Fassung. Medien, die du erst nach dem Speichern der Datei gelöscht hast, kommen nur auf Nachfrage zurück.' }),
         el('p', { className: 'muted small', textContent: last ? `Letzte Sicherung: ${Format.date(last)}` : 'Noch keine Sicherung gespeichert.' }),
         el('div', { className: 'row' }, button('Sicherung speichern', saveBackup, { icon: 'download', kind: 'primary' }), button('Sicherung laden', () => file.click(), { icon: 'upload' }), file)),

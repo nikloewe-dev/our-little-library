@@ -284,5 +284,3 @@ dt { color: var(--muted); font-size: .92rem; } dd { margin: 0; }
   #toast { left: calc(50% + 116px); bottom: 28px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-.person { display: grid; place-items: center; flex: none; width: 34px; height: 34px; margin: 0 6px; border: 0; border-radius: 50%; background: var(--dark); color: var(--cream); font: 600 1rem var(--serif); position: relative; }
-.person::after { content: ''; position: absolute; inset: -6px; } .person.mother { background: var(--brown); }

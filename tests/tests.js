@@ -402,8 +402,8 @@ test('Vorschlag: nach Genre, Regal und Raum, nur Ungelesenes, nichts Verliehenes
 test('Zwei Personen: Namen, eigener Lesestand, Löschen und ältere Sicherung', async () => {
   await clear();
   await Store.setMeta('person', '');
-  equal([Library.chosen(), Library.person(), Library.owners(), Library.collection('me'), Library.collection('mother', 'Medien'), Library.collection('shared')],
-    ['', 'me', { me: 'K', mother: 'Ani', shared: 'Gemeinsam' }, 'Bücher von K', 'Medien von Ani', 'Gemeinsame Bücher']);
+  equal([Library.person(), Library.owners(), Library.collection('me'), Library.collection('mother', 'Medien'), Library.collection('shared')],
+    ['me', { me: 'K', mother: 'Ani', shared: 'Gemeinsam' }, 'Bücher von K', 'Medien von Ani', 'Gemeinsame Bücher']);
   // Sicherung aus der Zeit vor den zwei Personen: alles unter 'me', dazu die alten Vorgaben als Namen
   const updatedAt = Date.now(), a = Store.newId(), b = Store.newId();
   const file = { app: 'our-little-library', version: 2, items: [{ ...book(a), updatedAt }, { ...book(b, { owner: 'mother' }), updatedAt }], personal: [{ id: `me:${a}`, itemId: a, person: 'me', status: 'done', rating: 5, updatedAt }], settings: [{ id: 'names', me: 'Ich', mother: 'Mutter', app: '', updatedAt: updatedAt + 1000 }] };

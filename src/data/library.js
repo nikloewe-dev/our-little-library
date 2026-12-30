@@ -6,9 +6,8 @@ const Library = (() => {
   const { plain } = Format;
 
   // ---- Persönliches (Status, Bewertung, Notizen)
-  // Wer die App auf diesem Gerät gerade benutzt; '' heißt: noch nicht gewählt, dann gilt die erste Person.
-  const chosen = () => (Object.hasOwn(PEOPLE, Store.meta('person', '')) ? Store.meta('person') : '');
-  const person = () => chosen() || 'me';
+  // Für wen die Ansicht auf diesem Gerät gilt; gewählt in den Einstellungen, voreingestellt die erste Person
+  const person = () => (Object.hasOwn(PEOPLE, Store.meta('person', '')) ? Store.meta('person') : 'me');
   // Ein neues Medium gehört erst einmal der Person, die es einträgt.
   async function usePerson(who) { await Store.setMeta('person', who); await Store.setMeta('owner', who); }
   // who festhalten, wenn später gespeichert wird: Inzwischen kann jemand anderes ausgewählt sein, auch in einem anderen Tab.
@@ -263,6 +262,6 @@ const Library = (() => {
     return () => Store.save({ items, personal: own, loans: lent }); // rückgängig machen
   }
 
-  return { loans, openLoans, loanOf, isLate, borrowers, chosen, person, usePerson, mine, saveMine, misplaced, moved, movePersonal, movePersonalBack, withStatus, percent, owners, people, nameOf, names, collection, split, authors, narrators, shelvesOf, locationName, locationOf,
+  return { loans, openLoans, loanOf, isLate, borrowers, person, usePerson, mine, saveMine, misplaced, moved, movePersonal, movePersonalBack, withStatus, percent, owners, people, nameOf, names, collection, split, authors, narrators, shelvesOf, locationName, locationOf,
     SORTS, heading, passes, list, values, related, duplicates, linkWorks, unlink, counts, suggestion, changeAll, remove, workKey };
 })();

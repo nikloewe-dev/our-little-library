@@ -3,7 +3,7 @@
 Eine private Bibliothek für gedruckte Bücher, E-Books und Hörbücher: scannen, suchen, einsortieren,
 Lesestand, Bewertungen, Notizen, Zitate und Ausleihe. Alles liegt nur auf dem Gerät.
 
-Zwei Personen können sie benutzen: Der runde Knopf oben rechts wechselt. Status, Bewertung, Notizen und
+Zwei Personen können sie benutzen: In den Einstellungen wechselt „Ansicht“. Status, Bewertung, Notizen und
 Zitate hat jede für sich, Bücher, Regale und Ausleihen sind für beide gleich. Ein Passwort gibt es nicht.
 Die Namen lassen sich in den Einstellungen ändern.
 
