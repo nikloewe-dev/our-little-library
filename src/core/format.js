@@ -34,10 +34,12 @@ const Format = (() => {
     return new Date(value).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
   }
 
-  function today() {
-    const d = new Date();
+  // Datum in Ortszeit als "2026-12-30"
+  function isoDay(d) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
+
+  const today = () => isoDay(new Date());
 
   // Für Vergleiche: klein, ohne Akzente und Satzzeichen.
   const plain = (text) => String(text ?? '').toLowerCase().replace(/ß/g, 'ss').normalize('NFD')
@@ -51,5 +53,5 @@ const Format = (() => {
     } catch { return ''; }
   }
 
-  return { APP_NAME, STATUS, MEDIA, BINDINGS, CONDITIONS, PROVIDERS, GENRES, LANGUAGES, number, count, duration, date, today, plain, webUrl };
+  return { APP_NAME, STATUS, MEDIA, BINDINGS, CONDITIONS, PROVIDERS, GENRES, LANGUAGES, number, count, duration, date, isoDay, today, plain, webUrl };
 })();

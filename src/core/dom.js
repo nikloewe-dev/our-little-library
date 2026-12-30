@@ -74,6 +74,13 @@ function sheet(title, content, { onclose } = {}) {
   return close;
 }
 
+// Legt eine Datei bei den Downloads ab
+function saveFile(blob, name) {
+  const url = URL.createObjectURL(blob);
+  el('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 // Rückfrage; ergibt true oder false
 function ask(title, text, yes, kind = 'primary') {
   return new Promise((resolve) => {

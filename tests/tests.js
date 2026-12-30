@@ -425,6 +425,28 @@ test('Sicherung: Neueres gilt, Gelöschtes bleibt gelöscht', async () => {
   equal(message, 'Das ist keine Sicherungsdatei dieser App.');
 });
 
+test('Excel-Datei: Text bleibt Text, Daten und Zahlen sind echte', async () => {
+  await clear();
+  await Store.save({ shelves: [{ id: 's1', name: 'Küche & Bad' }], locations: [{ id: 'l1', room: 'Flur', bookcase: 'A' }], items: [
+    book('a', { title: '=1+1', subtitle: 'Größe\u0001 <b>', isbn13: '9783426281550', isbn10: '0306406152', year: '2020', workYear: 'um 1900', pages: 392, price: '12,5', purchaseDate: '2024-02-29', shelves: ['s1'], location: 'l1', createdAt: new Date(2026, 11, 30, 0, 30).getTime() }),
+    book('b', { title: 'Hörbuch', media: 'audio', owner: 'mother', runtime: 549 })],
+  loans: [{ id: 'x', itemId: 'a', to: 'Jana', since: '2026-12-01', due: '', returned: '' }, { id: 'y', itemId: 'a', to: 'Tom', since: '2025-01-01', due: '', returned: '2025-02-01' }] });
+  await Library.saveMine(Store.get('items', 'a'), { status: 'done', rating: 4, notes: 'Zeile 1\nZeile 2', quotes: [{ id: 'q', text: 'Zitat', where: '7', comment: '' }] });
+  const sheets = ExcelExport.sheets(Library.list({}, 'az')), [main, loans, quotes] = sheets;
+  equal([sheets.map((s) => [s.name, s.rows.length]), main.columns.some((c) => c.title === 'ASIN')], [[['Bibliothek', 2], ['Ausleihen', 2], ['Zitate', 1]], false]);
+  const at = (title, row = main.rows.findIndex((r) => r[0] === '=1+1')) => main.rows[row][main.columns.findIndex((c) => c.title === title)];
+  equal(['Status', 'Bewertung (1 bis 5)', 'Regale', 'Standort', 'Verliehen an', 'Verliehen seit', 'Hinzugefügt am', 'Besitzer'].map((t) => at(t)), ['Gelesen', 4, 'Küche & Bad', 'Flur · A', 'Jana', '2026-12-01', '2026-12-30', 'Ich']);
+  const doc = new DOMParser().parseFromString(Xlsx.sheetXml(main), 'application/xml');
+  equal(doc.querySelector('parsererror'), null);
+  const line = [...doc.querySelectorAll('row')].find((r) => r.textContent.startsWith('=1+1'));
+  const cell = (title) => { const n = main.columns.findIndex((c) => c.title === title); const c = [...line.children].find((x) => x.getAttribute('r').replace(/\d/g, '') === (n > 25 ? 'A' : '') + String.fromCharCode(65 + n % 26)); return [c.getAttribute('t') || 'n', c.textContent]; };
+  equal(['Titel', 'Untertitel', 'ISBN-13', 'ISBN-10', 'Jahr dieser Ausgabe', 'Erstmals erschienen', 'Seiten', 'Kaufpreis in €', 'Gekauft am', 'Notizen'].map(cell),
+    [['inlineStr', '=1+1'], ['inlineStr', 'Größe <b>'], ['inlineStr', '9783426281550'], ['inlineStr', '0306406152'], ['n', '2020'], ['inlineStr', 'um 1900'], ['n', '392'], ['n', '12.5'], ['n', '45351'], ['inlineStr', 'Zeile 1\nZeile 2']]);
+  equal([doc.querySelectorAll('f').length, Xlsx.serial('2024-02-30'), Xlsx.serial('1850-01-01'), Xlsx.serial('')], [0, null, null, null]);
+  const file = new Uint8Array(await (await Xlsx.build(sheets)).arrayBuffer());
+  equal([[...file.slice(0, 4)], new DataView(file.buffer).getUint16(file.length - 12, true)], [[80, 75, 3, 4], 8]);
+});
+
 test('Alle Dateien sind in index.html und sw.js eingetragen', async () => {
   if (!/^http/.test(location.protocol)) return 'nur über einen Webserver prüfbar';
   const [page, worker] = await Promise.all(['../index.html', '../sw.js'].map((f) => fetch(f).then((r) => r.text())));

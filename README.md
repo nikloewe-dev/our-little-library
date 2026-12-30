@@ -21,6 +21,9 @@ Einstellungen, „Sicherung speichern“, Datei übertragen, dort „Sicherung l
 wird zusammengeführt: Bei jedem Eintrag gilt die neuere Fassung, nichts wird doppelt.
 Die doppelt geklickte Datei und die Adresse im Internet haben getrennte Daten.
 
+„Als Excel-Datei speichern“ (Einstellungen, oder unter „Auswählen“ für einzelne Bücher) ergibt eine
+Tabelle zum Lesen, Sortieren und Drucken. In die App zurückladen lässt sie sich nicht.
+
 Speichere ab und zu eine Sicherung. Wer die Browserdaten löscht, löscht auch die Bibliothek.
 
 ## Woher die Buchdaten kommen

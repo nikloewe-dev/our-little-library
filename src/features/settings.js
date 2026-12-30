@@ -1,13 +1,10 @@
 // Einstellungen, Sicherung, Standorte, Duplikate.
-// Global: Settings. Benutzt: Store, Library, Parts, Cover, Format, dom.js, App
+// Global: Settings. Benutzt: ExcelExport, MatchScan, Store, Library, Parts, Cover, Format, dom.js, App
 'use strict';
 const Settings = (() => {
   async function saveBackup() {
     try {
-      const file = await Store.backup();
-      const url = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: 'application/json' }));
-      el('a', { href: url, download: `our-little-library-${Format.today()}.json` }).click();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      saveFile(new Blob([JSON.stringify(await Store.backup())], { type: 'application/json' }), `our-little-library-${Format.today()}.json`);
       await Store.setMeta('lastBackup', Date.now());
       App.refresh();
       toast('Die Sicherung liegt bei deinen Downloads.');
@@ -55,6 +52,8 @@ const Settings = (() => {
       Parts.section('Sicherung', el('p', { className: 'muted', textContent: 'Alles liegt nur auf diesem Gerät. Speichere eine Sicherung und lade sie auf einem anderen Gerät, um die Bibliothek dorthin zu bringen. Beim Laden wird zusammengeführt; bei jedem Eintrag gilt die neuere Fassung.' }),
         el('p', { className: 'muted small', textContent: last ? `Letzte Sicherung: ${Format.date(last)}` : 'Noch keine Sicherung gespeichert.' }),
         el('div', { className: 'row' }, button('Sicherung speichern', saveBackup, { icon: 'download', kind: 'primary' }), button('Sicherung laden', () => file.click(), { icon: 'upload' }), file)),
+      Parts.section('Excel-Datei', el('p', { className: 'muted', textContent: 'Die ganze Bibliothek als Tabelle, zum Lesen, Sortieren und Drucken, auch mit deinen Notizen. Zurück in die App laden lässt sie sich nicht, dafür ist die Sicherung da.' }),
+        button('Als Excel-Datei speichern', () => ExcelExport.save(), { icon: 'download' })),
       Parts.section('Namen', save),
       Parts.section('Standorte', places.map((l) => el('div', { className: 'setting-line' }, icon('pin'), el('span', { textContent: Library.locationName(l) }), el('span', { className: 'muted small', textContent: Format.count(Library.list({ location: l.id }).length, 'Buch', 'Bücher') }),
         iconButton('edit', 'Bearbeiten', async () => { if (await Parts.editLocation(l)) App.refresh(); }), iconButton('trash', 'Löschen', () => removeLocation(l)))),

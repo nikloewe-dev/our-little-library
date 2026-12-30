@@ -1,5 +1,5 @@
 // Bibliothek und Hörbücher: Raster, Liste, Suche, Filter, Mehrfachauswahl.
-// Global: ShelfView. Benutzt: Store, Library, Parts, Format, dom.js, App
+// Global: ShelfView. Benutzt: ExcelExport, Store, Library, Parts, Format, dom.js, App
 'use strict';
 const ShelfView = (() => {
   // Bleibt beim Wechsel zu einem Buch und zurück erhalten.
@@ -117,6 +117,7 @@ const ShelfView = (() => {
       choose('Besitzer ändern', Library.owners(), 'Besitzer wählen', ids.length, (owner) => run(() => ({ owner }), 'Besitzer geändert.')),
       Parts.locations().length > 0 && books.length > 0 && choose('Standort ändern (gedruckte Bücher)', Object.fromEntries(Parts.locations().map((l) => [l.id, Library.locationName(l)])), 'Standort wählen', books.length,
         (location) => run(() => ({ location }), 'Standort geändert.', books)),
+      button('Als Excel-Datei speichern', () => { close(); ExcelExport.save(ids); }, { icon: 'download' }),
       button(`${Format.count(ids.length, 'Medium', 'Medien')} löschen`, removeAll, { icon: 'trash', kind: 'danger' })));
   }
 
