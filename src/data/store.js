@@ -78,7 +78,7 @@ const Store = (() => {
         const table = tx.objectStore(t);
         for (const row of changes[t]) {
           const put = (final) => { table.put(final); written[t].push(final); };
-          if (merge) { const known = data[t].get(row.id) || (t === 'personal' ? { status: 'new' } : undefined); table.get(row.id).onsuccess = (e) => put(mergeInto(e.target.result, known, row, merge.keepTime)); } else put(row);
+          if (merge) { const known = data[t].get(row.id) || (t === 'personal' ? { status: '' } : undefined); table.get(row.id).onsuccess = (e) => put(mergeInto(e.target.result, known, row, merge.keepTime)); } else put(row);
         }
       }
       tx.oncomplete = () => {
@@ -132,7 +132,7 @@ const Store = (() => {
 
   // Eine Sicherung kann von Hand geändert oder beschädigt sein: falsche Feldarten würden Seiten unbrauchbar machen.
   const NUMBERS = ['createdAt', 'updatedAt', 'pages', 'runtime', 'page', 'minutes', 'percent', 'rating'];
-  const CHOICES = { media: ['book', 'ebook', 'audio'], owner: ['me', 'mother', 'shared'], status: ['new', 'now', 'done', 'stopped', 'want'] };
+  const CHOICES = { media: ['book', 'ebook', 'audio'], owner: ['me', 'mother', 'shared'], status: ['new', 'now', 'done', 'stopped', 'want', ''] };
   const text = (value) => (['string', 'number'].includes(typeof value) ? String(value) : '');
   function repair(row, t) {
     if (row.deleted) return { id: row.id, deleted: true, updatedAt: row.updatedAt };
@@ -146,7 +146,7 @@ const Store = (() => {
       else next[key] = text(value);
     }
     if (t === 'items') return { ...next, media: next.media || 'book', owner: next.owner || 'me', shelves: next.shelves || [], title: next.title || 'Ohne Titel' };
-    const defaults = { personal: { status: 'new' }, loans: { to: '', since: '', due: '', returned: '' }, shelves: { name: '' } };
+    const defaults = { personal: { status: '' }, loans: { to: '', since: '', due: '', returned: '' }, shelves: { name: '' } };
     return { ...defaults[t], ...next };
   }
 

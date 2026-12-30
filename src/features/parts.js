@@ -5,7 +5,7 @@ const Parts = (() => {
   const ownerTag = (item) => el('span', { className: `owner ${item.owner}`, textContent: Library.owners()[item.owner] || '' });
   const mediaIcons = { book: 'books', ebook: 'ebook', audio: 'headphones' };
   const mediaIcon = (item) => el('span', { className: 'media', title: Format.MEDIA[item.media] }, icon(mediaIcons[item.media]));
-  const statusText = (item) => Format.STATUS[item.media][Library.mine(item).status];
+  const statusText = (item) => Format.STATUS[item.media][Library.mine(item).status] || '';
 
   function progressText(item) {
     const own = Library.mine(item), percent = Library.percent(item, own);
@@ -37,7 +37,7 @@ const Parts = (() => {
     const body = [Cover.node(item), el('span', { className: 'row-text' },
       el('strong', { textContent: item.title }),
       el('span', { className: 'muted', textContent: [item.author || 'Unbekannt', item.workYear].filter(Boolean).join(' · ') }),
-      el('span', { className: 'muted small', textContent: statusText(item) }), lentTag(item)), mediaIcon(item), ownerTag(item)];
+      el('span', { className: 'muted small', textContent: [statusText(item), Library.locationOf(item)].filter(Boolean).join(' · ') }), lentTag(item)), mediaIcon(item), ownerTag(item)];
     if (onpick) return el('button', { type: 'button', className: 'line', 'aria-pressed': String(picked), onclick: onpick }, body);
     return el('a', { className: 'line', href: `#item/${item.id}` }, body);
   }

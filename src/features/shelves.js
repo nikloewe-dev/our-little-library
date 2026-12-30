@@ -31,6 +31,7 @@ const Shelves = (() => {
     const list = Parts.shelves();
     const add = async () => { if (await Parts.newShelf()) App.refresh(); };
     const missing = IDEAS.filter((name) => !list.some((s) => s.name === name));
+    const places = Parts.locations().map((l) => [l, Library.list({ location: l.id }).length]);
     const node = el('div', {},
       list.length ? el('div', { className: 'shelf-list' }, list.map((shelf) => {
         const items = Library.list({ shelf: shelf.id }, 'added');
@@ -39,6 +40,8 @@ const Shelves = (() => {
           el('strong', { textContent: shelf.name }), el('span', { className: 'muted', textContent: Format.count(items.length, 'Medium', 'Medien') }));
       })) : empty('Sortiere Bücher und Hörbücher in eigene Regale. Ein Buch darf in mehreren stehen.'),
       el('div', { className: 'row center' }, button('Neues Regal', add, { icon: 'plus', kind: 'primary' })),
+      places.length > 0 && Parts.section('Standorte', places.map(([l, count]) => el('a', { className: 'setting-line place', href: `#library/place/${l.id}` }, icon('pin'),
+        el('span', { textContent: Library.locationName(l) }), el('span', { className: 'muted small', textContent: Format.count(count, 'Buch', 'Bücher') }), icon('next')))),
       missing.length > 0 && Parts.section('Vorschläge', el('div', { className: 'chips' }, missing.map((name) => el('button', { type: 'button', className: 'chip', onclick: async () => {
         await Store.save({ shelves: [{ id: Store.newId(), name, createdAt: Date.now() }] });
         App.refresh();

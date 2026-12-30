@@ -33,6 +33,7 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
   geleert, nicht automatisch ergänzen, `runtime` in Minuten, `workId` verbindet von Hand verknüpfte Ausgaben.
 - `personal`: Status, Fortschritt (`page`, `minutes` oder beim E-Book `percent`), Bewertung, Notizen, Zitate. Schlüssel `person:medium`. Es gibt
   vorerst nur die Person `me`; eine zweite braucht nur eine zweite Kennung.
+  Status `''` (oder kein Eintrag) heißt: noch offen, etwa nach einem Import; zählt nicht als ungelesen.
 - `loans`: Ausleihen gedruckter Bücher: `itemId`, `to`, `since`, `due`, `returned` (leer, solange
   verliehen), `notes`. Zurückgegebene bleiben als Historie stehen.
 - `shelves`, `locations`, `settings` (Namen); `covers` (Bilder); `meta` (nur dieses Gerät: Ansicht,

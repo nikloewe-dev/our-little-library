@@ -46,6 +46,7 @@ const App = (() => {
   let lastHash = location.hash;
   addEventListener('scroll', () => { if (location.hash === lastHash) scrolls[lastHash] = scrollY; }, { passive: true });
   addEventListener('popstate', (e) => {
+    scrolls[lastHash] = scrollY; // noch die Position der alten Seite
     const next = e.state?.depth;
     app.fresh = next === undefined;
     if (app.fresh) history.replaceState({ depth: ++depth }, ''); else depth = next;

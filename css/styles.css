@@ -111,6 +111,10 @@ textarea { display: block; resize: vertical; line-height: 1.5; }
 .cover-blank b { font: 600 clamp(6px, 11cqi, 26px)/1.2 var(--serif); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .cover-blank small { font-size: clamp(5px, 8cqi, 16px); }
 .tone1 { background: linear-gradient(150deg, #737c62, #59624b); } .tone2 { background: linear-gradient(150deg, #a0694f, #7f4f3a); }
+.tone5 { background: linear-gradient(150deg, #a5834c, #806232); } .tone6 { background: linear-gradient(150deg, #87606a, #68454f); } .tone7 { background: linear-gradient(150deg, #5e7a74, #455d58); }
+.cover-blank small { padding-top: .7em; border-top: 1px solid rgb(255 250 242 / .4); } .cover-blank small:empty { display: none; }
+/* In Listen ist das Bild zu klein für den Titel: nur der Anfangsbuchstabe */
+@container (max-width: 72px) { .cover-blank { padding: 0; } .cover-blank > * { display: none !important; } .cover-blank::before { content: attr(data-initial); margin: auto; padding-left: 7%; font: 600 24px var(--serif); } }
 .tone3 { background: linear-gradient(150deg, #5f6a70, #475157); } .tone4 { background: linear-gradient(150deg, #5d4a3c, #493b30); }
 .cover .media, .cover .done { position: absolute; bottom: 7px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: rgb(255 253 249 / .93); color: var(--dark); }
 .cover .media { right: 7px; } .cover .done { left: 10px; color: var(--sage-deep); }
@@ -141,6 +145,11 @@ textarea { display: block; resize: vertical; line-height: 1.5; }
 .result-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 18px; }
 .result-info { flex: 1 1 100%; font-size: .9rem; }
 .result-head select { flex: 1 1 150px; width: auto; max-width: 280px; margin-right: auto; min-height: 42px; padding-block: 4px; font-size: .9rem; }
+.search-bar + .chips:not(:empty) { margin-top: 14px; }
+.head { grid-column: 1 / -1; padding-bottom: 4px; border-bottom: 1px solid var(--sand); scroll-margin-top: 124px; } .lines .head:not(:first-child) { margin-top: 14px; }
+.letters { position: sticky; z-index: 3; top: 60px; display: flex; gap: 2px; margin: -8px -18px 14px; padding: 6px 14px; overflow-x: auto; scrollbar-width: none; background: rgb(247 244 238 / .96); }
+.letters button { flex: none; min-width: 40px; min-height: 42px; padding: 0 9px; border: 0; border-radius: 12px; background: none; font: 600 1rem var(--serif); color: var(--brown); } .letters button:hover { background: var(--beige); }
+.more { margin-top: 24px; }
 .pick-bar { position: sticky; z-index: 4; bottom: calc(var(--nav) + 10px); display: flex; align-items: center; gap: 8px; margin-top: 20px; padding: 8px 8px 8px 16px; border-radius: 18px; background: var(--paper); box-shadow: 0 4px 24px rgb(73 59 48 / .25); }
 .pick-bar span:first-child { flex: 1; }
 
@@ -239,6 +248,7 @@ dt { color: var(--muted); font-size: .92rem; } dd { margin: 0; }
 .settings form { display: grid; gap: 14px; justify-items: start; }
 .settings form .field { width: 100%; }
 .setting-line { display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 14px; border-radius: var(--radius); background: var(--paper); box-shadow: var(--shadow); }
+.place { padding: 14px; text-decoration: none; } .by a { text-decoration-color: var(--sand); text-underline-offset: 4px; } .quicks ~ .notice { margin-top: 14px; text-decoration: none; }
 .setting-line > span:nth-of-type(1) { flex: 1; min-width: 0; }
 
 @media (min-width: 620px) {
@@ -261,7 +271,7 @@ dt { color: var(--muted); font-size: .92rem; } dd { margin: 0; }
   #brand { display: block; margin: 0 10px 22px; font: 600 1.5rem/1.15 var(--serif); }
   #view { padding: 12px 36px 0; } #bar { padding: 0 28px; }
   .tabs, .shelf-row { margin-inline: 0; padding-inline: 0; } .tabs { flex-wrap: wrap; }
-  .tiles { gap: 14px; }
+  .tiles { gap: 14px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } .letters { margin-inline: 0; padding-inline: 0; flex-wrap: wrap; }
   #toast { left: calc(50% + 116px); bottom: 28px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

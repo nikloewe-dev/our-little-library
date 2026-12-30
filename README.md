@@ -30,6 +30,8 @@ Speichere ab und zu eine Sicherung. Wer die Browserdaten löscht, löscht auch d
 - E-Books sucht die App über Titel und Autor. Die ASIN wird nur gespeichert, nicht gesucht.
 - Auf der Seite eines Buches überschreibt „Neu scannen und überschreiben“ die Angaben mit frisch
   gesuchten. Vorher zeigt die App, was sich ändert.
+- Nach Titel, Autor oder Erstveröffentlichung sortiert, hat die Bibliothek eine Leiste zum Springen.
+  Ein Tipp auf den Autor zeigt alles von ihm, ein Standort unter „Regale“ alles, was dort steht.
 - Google Books nur mit eigenem Schlüssel (Einstellungen, Google Books).
 - Cover kommen von Open Library und, mit Schlüssel, von Google Books. Fehlt eines, kann man
   das Buch fotografieren.

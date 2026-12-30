@@ -44,7 +44,7 @@ const ItemForm = (() => {
     const hours = input({ ...digits, value: item.runtime ? Math.floor(item.runtime / 60) : '', 'aria-label': 'Stunden' });
     const minutes = input({ ...digits, value: item.runtime ? item.runtime % 60 : '', 'aria-label': 'Minuten' });
     const owner = choice('Besitzer', Library.owners(), item.owner);
-    const status = select(Format.STATUS[item.media], source.status || 'new');
+    const status = select(Format.STATUS[item.media], source.status || 'new', 'Ohne Status');
     const shelves = Parts.shelfPicker(item.shelves);
     const location = Parts.locationPicker(item.location);
     let typed = false; // Jahr der Erstveröffentlichung von Hand geändert

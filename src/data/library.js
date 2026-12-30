@@ -7,7 +7,7 @@ const Library = (() => {
 
   // ---- Persönliches (Status, Bewertung, Notizen)
   const personalId = (itemId) => `${ME}:${itemId}`;
-  const mine = (item) => Store.get('personal', personalId(item.id)) || { id: personalId(item.id), itemId: item.id, person: ME, status: 'new' };
+  const mine = (item) => Store.get('personal', personalId(item.id)) || { id: personalId(item.id), itemId: item.id, person: ME, status: '' }; // '' heißt: Status noch offen
   const saveMine = (item, changes) => Store.save({ personal: [{ ...mine(item), ...changes }] });
 
   function withStatus(item, own, status) {
@@ -66,22 +66,26 @@ const Library = (() => {
     if (isbn.length >= 6 && !/[a-wyz]/i.test(text) && [item.isbn13, item.isbn10].some((i) => i && i.includes(isbn))) return true;
     const hay = plain([item.title, item.subtitle, item.originalTitle, item.author, item.authors2, item.narrator, item.narrators2,
       item.isbn13, item.isbn10, item.asin, item.publisher, item.genre, item.blurb, item.provider,
-      owners()[item.owner], collection(item.owner)].join(' '));
+      owners()[item.owner], collection(item.owner), locationOf(item), ...shelvesOf(item).map((s) => s.name)].join(' '));
     return words.every((w) => hay.includes(w));
   }
 
+  // Autor, Sprecher und Verlag werden getippt: Teile des Namens genügen.
+  const anyLike = (values, wanted) => values.some((v) => plain(v).includes(plain(wanted)));
   const unread = (own) => own.status === 'new' || own.status === 'want';
 
+  // f.status 'none': noch kein Status; f.unread: ungelesen oder vorgemerkt
   function passes(item, f) {
     const own = mine(item);
     const year = Number(item.year) || 0, first = Number(item.workYear) || 0;
     return (!f.media || item.media === f.media || (f.media === 'reading' && item.media !== 'audio')) // zum Lesen: gedruckt oder E-Book
       && (!f.owner || item.owner === f.owner)
-      && (!f.status || own.status === f.status)
+      && (!f.status || own.status === (f.status === 'none' ? '' : f.status))
+      && (!f.unread || unread(own))
       && (!f.genre || split(item.genre).includes(f.genre))
-      && (!f.author || authors(item).includes(f.author))
-      && (!f.narrator || narrators(item).includes(f.narrator))
-      && (!f.publisher || item.publisher === f.publisher)
+      && (!f.author || anyLike(authors(item), f.author))
+      && (!f.narrator || anyLike(narrators(item), f.narrator))
+      && (!f.publisher || anyLike([item.publisher], f.publisher))
       && (!f.yearFrom || year >= Number(f.yearFrom))
       && (!f.yearTo || (year > 0 && year <= Number(f.yearTo)))
       && (!f.workFrom || (first !== 0 && first >= Number(f.workFrom)))
@@ -105,6 +109,14 @@ const Library = (() => {
   const byTitle = (a, b) => compare(a.title, b.title);
   const down = (value) => (a, b) => (Number(value(b)) || 0) - (Number(value(a)) || 0) || byTitle(a, b);
   const touched = (item) => Math.max(item.updatedAt || 0, mine(item).updatedAt || 0);
+  // Überschrift in der sortierten Liste: Buchstabe oder Jahrzehnt; '' bei anderen Sortierungen
+  function heading(item, sort) {
+    if (sort === 'workYear') return Number(item.workYear) > 0 ? `${Math.floor(item.workYear / 10) * 10}er` : 'Jahr unbekannt';
+    if (!['az', 'za', 'author'].includes(sort)) return '';
+    if (sort === 'author' && !item.author) return 'Ohne Autor';
+    const first = (sort === 'author' ? surname(item.author) : String(item.title || '').trim()).normalize('NFD').charAt(0).toUpperCase();
+    return /\p{L}/u.test(first) ? first : '#';
+  }
   const ORDER = {
     added: down((i) => i.createdAt), edited: down(touched), az: byTitle, za: (a, b) => byTitle(b, a),
     // Ohne Autor ans Ende
@@ -134,9 +146,10 @@ const Library = (() => {
   }
 
   // Was von diesem Werk schon da ist: dieselbe Ausgabe, eine andere Ausgabe, die andere Medienart
-  function related(item) {
+  // pool: nur diese Medien vergleichen
+  function related(item, pool = Store.all('items')) {
     const found = { same: [], edition: [], format: [] };
-    for (const other of Store.all('items')) {
+    for (const other of pool) {
       if (other.id === item.id) continue;
       if (sameEdition(item, other)) found.same.push(other);
       else if (sameWork(item, other)) found[item.media === other.media ? 'edition' : 'format'].push(other);
@@ -146,10 +159,16 @@ const Library = (() => {
 
   // Gruppen gleicher Medienart, in denen etwas mehrfach vorhanden ist
   function duplicates() {
-    const seen = new Set(), groups = [];
-    for (const item of list({}, 'az')) {
+    const seen = new Set(), groups = [], byKey = new Map();
+    // Gleich sein kann nur, was eine dieser Kennungen teilt. Jedes mit jedem zu vergleichen dauert bei 1000 Büchern Sekunden.
+    const keys = (i) => [i.workId && `w${i.workId}`, workKey(i) && `t${workKey(i)}`, i.asin && `a${i.asin}`, isbnOf(i) && `i${isbnOf(i)}`].filter(Boolean);
+    const items = list({}, 'az');
+    for (const item of items) for (const key of keys(item)) byKey.set(key, [...(byKey.get(key) || []), item]);
+    for (const item of items) {
       if (seen.has(item.id)) continue;
-      const { same, edition } = related(item);
+      const pool = new Set(keys(item).flatMap((key) => byKey.get(key)));
+      if (pool.size < 2) continue;
+      const { same, edition } = related(item, pool);
       const group = [item, ...same, ...edition].filter((i) => !seen.has(i.id));
       if (group.length < 2) continue;
       group.forEach((i) => seen.add(i.id));
@@ -175,14 +194,14 @@ const Library = (() => {
     return {
       all: items.length, books: n((i) => i.media === 'book'), ebooks: n((i) => i.media === 'ebook'), audio: n(heard),
       me: n((i) => i.owner === 'me'), mother: n((i) => i.owner === 'mother'), shared: n((i) => i.owner === 'shared'),
-      read: n((i) => !heard(i) && mine(i).status === 'done'), unread: n((i) => !heard(i) && unread(mine(i))),
+      read: n((i) => !heard(i) && mine(i).status === 'done'), unread: n((i) => !heard(i) && unread(mine(i))), open: n((i) => !mine(i).status), now: n((i) => mine(i).status === 'now'),
       heard: n((i) => heard(i) && mine(i).status === 'done'),
       lent: n(loanOf), late: n(lentAs.late),
     };
   }
 
   function suggestion(filter, notId) {
-    const pool = Store.all('items').filter((i) => passes(i, filter) && unread(mine(i)));
+    const pool = Store.all('items').filter((i) => passes(i, filter) && (unread(mine(i)) || !mine(i).status));
     const other = pool.filter((i) => i.id !== notId);
     const from = other.length ? other : pool;
     return from[Math.floor(Math.random() * from.length)];
@@ -197,5 +216,5 @@ const Library = (() => {
   }
 
   return { loans, openLoans, loanOf, isLate, borrowers, mine, saveMine, withStatus, percent, owners, names, collection, split, authors, narrators, shelvesOf, locationName, locationOf,
-    SORTS, list, values, related, duplicates, linkWorks, unlink, counts, suggestion, remove, workKey };
+    SORTS, heading, passes, list, values, related, duplicates, linkWorks, unlink, counts, suggestion, remove, workKey };
 })();

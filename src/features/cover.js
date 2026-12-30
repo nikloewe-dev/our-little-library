@@ -6,8 +6,8 @@ const Cover = (() => {
   const isWeb = (key) => /^https:/.test(key || '');
 
   function placeholder(item) {
-    const tone = [...`${item.title}${item.author}`].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 5, 7);
-    return el('span', { className: `cover-blank tone${tone}` },
+    const tone = [...`${item.title}${item.author}`].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 8, 7);
+    return el('span', { className: `cover-blank tone${tone}`, 'data-initial': String(item.title || '?').trim().charAt(0).toUpperCase() },
       el('b', { textContent: item.title || 'Ohne Titel' }), el('small', { textContent: item.author || '' }));
   }
 

@@ -39,7 +39,7 @@ const Detail = (() => {
     }
     async function save(changes, total, key) {
       const value = Math.max(0, total ? Math.min(total, changes[key]) : changes[key]);
-      await saveMine(item.id, (now) => ({ ...(value && ['new', 'want'].includes(now.status) ? Library.withStatus(item, now, 'now') : {}), [key]: value }));
+      await saveMine(item.id, (now) => ({ ...(value && ['', 'new', 'want'].includes(now.status) ? Library.withStatus(item, now, 'now') : {}), [key]: value }));
       App.refresh();
     }
     draw();
@@ -83,7 +83,7 @@ const Detail = (() => {
     const link = Format.webUrl(item.link), blurbUrl = Format.webUrl(item.blurbUrl);
 
     const status = el('div', { className: 'chips status' }, Object.entries(Format.STATUS[item.media]).map(([value, text]) => el('button', { type: 'button', className: 'chip', textContent: text, 'aria-pressed': String(own.status === value),
-      onclick: async () => { await saveMine(id, (now) => Library.withStatus(item, now, value)); App.refresh(); } })));
+      onclick: async () => { await saveMine(id, (now) => Library.withStatus(item, now, now.status === value ? '' : value)); App.refresh(); } })));
     const day = (key, label) => { const box = input({ type: 'date', value: own[key] || '' }); box.onchange = () => saveMine(id, { [key]: box.value }); return field(label, box); };
     const notes = el('textarea', { rows: 5, value: own.notes || '', maxLength: 20000, placeholder: 'Was dir dazu durch den Kopf geht …', 'aria-label': 'Notizen' });
     let timer;
@@ -109,12 +109,12 @@ const Detail = (() => {
     const node = el('div', { className: 'detail' },
       el('div', { className: 'detail-top' }, Cover.node(item), el('div', {},
         el('h1', { textContent: item.title }), item.subtitle && el('p', { className: 'subtitle', textContent: item.subtitle }),
-        el('p', { className: 'by', textContent: Library.authors(item).join(', ') || 'Autor unbekannt' }),
+        el('p', { className: 'by' }, Library.authors(item).length ? Library.authors(item).flatMap((name, n) => [n > 0 && ', ', el('a', { href: `#library/author/${encodeURIComponent(name)}`, title: `Alles von ${name}`, textContent: name })]) : 'Autor unbekannt'),
         audio && item.narrator && el('p', { className: 'muted', textContent: `Gelesen von ${item.narrator}` }),
         el('p', { className: 'muted', textContent: [item.workYear && `Erstmals erschienen ${item.workYear}`, item.year && `diese Ausgabe ${item.year}`].filter(Boolean).join(' · ') }),
         el('div', { className: 'row' }, Parts.ownerTag(item), el('span', { className: 'badge' }, icon(Parts.mediaIcons[item.media]), Format.MEDIA[item.media]), Parts.lentTag(item)),
         link && el('a', { className: 'button primary', href: link, target: '_blank', rel: 'noopener noreferrer' }, icon('open'), 'Beim Anbieter öffnen'))),
-      Parts.section(audio ? 'Hörstatus' : 'Lesestatus', status, progress(item), el('div', { className: 'form-grid' }, day('started', audio ? 'Begonnen am' : 'Lesebeginn'), day('finished', 'Abgeschlossen am'))),
+      Parts.section(audio ? 'Hörstatus' : 'Lesestatus', status, !own.status && el('p', { className: 'muted small', textContent: 'Noch kein Status eingetragen. Tippe an, was stimmt.' }), progress(item), el('div', { className: 'form-grid' }, day('started', audio ? 'Begonnen am' : 'Lesebeginn'), day('finished', 'Abgeschlossen am'))),
       Parts.section('Deine Bewertung', stars(own.rating || 0, (rating) => saveMine(id, { rating }))),
       Parts.section('Notizen', notes), quotes(item),
       Parts.section('Regale', Parts.shelfPicker(item.shelves, (shelves) => saveItem(id, { shelves }))),

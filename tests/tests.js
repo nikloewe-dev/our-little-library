@@ -100,13 +100,14 @@ test('Suche, Filter und Sortierung', async () => {
     book('a', { title: 'Der Heimweg', author: 'Sebastian Fitzek', genre: 'Krimi, Thriller', owner: 'mother', year: '2020', isbn13: '9783426281550', shelves: ['s1'], createdAt: 1 }),
     book('b', { title: 'Mörderhaus', author: 'Anna Ädler', genre: 'Krimi', owner: 'mother', year: '2010', createdAt: 2 }),
     book('c', { title: 'Der Hobbit', author: 'J. R. R. Tolkien', media: 'audio', narrator: 'Gert Heidenreich', runtime: 600, provider: 'Audible', createdAt: 3 })] });
+  await Library.saveMine(Store.get('items', 'a'), { status: 'new' });
   await Library.saveMine(Store.get('items', 'b'), { status: 'done', rating: 4 });
   const ids = (f, s) => Library.list(f, s).map((i) => i.id);
   equal(ids({ genre: 'Krimi', owner: 'mother', status: 'new' }), ['a'], 'ungelesene Krimis der Mutter');
   equal(ids({ text: 'morder' }), ['b'], 'ohne Umlaut'); equal(ids({ text: 'heidenreich hobbit' }), ['c']); equal(ids({ text: '978-3-426' }), ['a']); equal(ids({ text: 'audible' }), ['c']);
   equal(ids({ shelf: 's1' }), ['a']); equal(ids({ rating: '4' }), ['b']); equal(ids({ yearFrom: '2015' }), ['a']);
   equal(ids({}, 'author'), ['b', 'a', 'c']); equal(ids({}, 'za')[0], 'b'); equal(ids({}, 'added'), ['c', 'b', 'a']); equal(ids({}, 'runtime')[0], 'c');
-  equal(Library.counts(), { all: 3, books: 2, ebooks: 0, audio: 1, me: 1, mother: 2, shared: 0, read: 1, unread: 1, heard: 0, lent: 0, late: 0 });
+  equal(Library.counts(), { all: 3, books: 2, ebooks: 0, audio: 1, me: 1, mother: 2, shared: 0, read: 1, unread: 1, open: 1, now: 0, heard: 0, lent: 0, late: 0 });
   await Store.remove('shelves', ['s1']);
   equal(Library.shelvesOf(Store.get('items', 'a')), [], 'gelöschtes Regal'); equal(Library.list().length, 3);
 });
@@ -190,7 +191,7 @@ test('E-Books: Regeln, Fortschritt, Links, Sicherung', async () => {
   await Library.saveMine(e, { status: 'now', percent: 42 }); await Library.saveMine(t, { status: 'done' });
   equal([Library.percent(e), Library.percent(t), Library.percent(p)], [42, 100, null]);
   const n = Library.counts();
-  equal([n.books, n.ebooks, n.audio, n.read, n.unread], [1, 2, 1, 1, 1]);
+  equal([n.books, n.ebooks, n.audio, n.read, n.unread, n.open], [1, 2, 1, 1, 0, 2]);
   equal([ids(Library.list({ media: 'ebook' })), ids(Library.list({ media: 'reading' })), ids(Library.list({ text: 'kindle' }))], [['e', 't'], ['e', 'p', 't'], ['e']]);
   equal(Books.fromLink('https://www.amazon.de/dp/B00ABCDEFG?ref=x', 'ebook'), { link: 'https://www.amazon.de/dp/B00ABCDEFG?ref=x', provider: 'Kindle', asin: 'B00ABCDEFG' });
   equal([Books.fromLink('https://www.amazon.de/dp/3551551677', 'ebook').asin, Books.fromLink('https://amazon.example.com/dp/B00ABCDEFG', 'ebook').provider], ['', 'Sonstige']);
@@ -248,6 +249,31 @@ test('Neu scannen: Gefundenes überschreibt, Persönliches bleibt', () => {
   equal([next.workYear, next.noYear, next.publisher, next.pages, next.genre, next.edition, next.shelves, next.location, next.price, next.owner, next.id], ['2020', false, 'Droemer', undefined, 'Mein Genre', 'Alt', ['s1'], 'l1', '5', 'mother', 'r']);
   equal([Rescan.doubt(item, draft), Rescan.doubt({ ...item, title: 'Heimweg', author: 'S. Fitzek' }, draft)], ['', '']);
   equal([/andere/.test(Rescan.doubt(item, { ...draft, isbn13: '9783551551672' })), /anderen Buch/.test(Rescan.doubt(item, { ...draft, title: 'Momo' })), /anderen Buch/.test(Rescan.doubt(item, { ...draft, author: 'Michael Ende' }))], [true, true, true]);
+});
+
+test('Jahre nachtragen macht nach einer Sperre von selbst weiter', async () => {
+  await clear();
+  await Store.setMeta('yearTried', {});
+  await Store.save({ items: ['s1', 's2', 's3', 's4'].map((id) => book(id, { author: 'A' })) });
+  const original = Books.firstYear;
+  let calls = 0;
+  Books.firstYear = async () => { if (++calls <= 5) throw new Error('HTTP 429'); return '1990'; };
+  try { equal(await Years.fill(0), 2); } finally { Books.firstYear = original; }
+  equal([calls, Object.keys(Store.meta('yearTried')).length], [7, 2]);
+});
+
+test('Status offen, Überschriften und viele Duplikate', async () => {
+  const a = book('so1', { title: 'Zorn', author: 'Ohne Status' });
+  await Store.save({ items: [a] });
+  equal([Library.mine(a).status, Library.passes(a, { status: 'none' }), Library.passes(a, { unread: true }), Library.passes(a, { author: 'ohne st' })], ['', true, false, true]);
+  await Library.saveMine(a, { rating: 3 });
+  equal(Library.mine(a).status, '', 'Bewerten legt keinen Status fest');
+  equal([['az', a], ['author', { author: 'Émile Änders' }], ['author', {}], ['az', { title: '1984' }], ['workYear', { workYear: '1984' }], ['added', a]].map(([s, i]) => Library.heading(i, s)), ['Z', 'A', 'Ohne Autor', '#', '1980er', '']);
+  const many = Array.from({ length: 1500 }, (_, n) => book(`viel${n}`, { title: `Band ${n % 1490}`, author: 'Viel Schreiber' }));
+  await Store.save({ items: many });
+  const start = performance.now(), groups = Library.duplicates().filter((g) => g.items[0].author === 'Viel Schreiber').length, time = performance.now() - start;
+  await Store.remove('items', [a, ...many].map((i) => i.id));
+  equal([groups, time < 1500], [10, true], `${Math.round(time)} ms`);
 });
 
 test('Fortschritt', async () => {
