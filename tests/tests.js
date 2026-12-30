@@ -413,11 +413,11 @@ test('Sicherung: Neueres gilt, Gelöschtes bleibt gelöscht', async () => {
   equal(file.covers.map((c) => c.id), ['own-1']); equal('meta' in file, false, 'Google-Schlüssel nicht in der Datei');
   await Store.save({ items: [{ ...Store.get('items', 'x'), title: 'Neu' }] });
   await Store.remove('items', ['y']);
-  equal(await Store.restore(file), { added: 0, updated: 0, revived: 0, removed: 0, same: 2, deleted: 1 });
+  equal(await Store.restore(file), { added: 0, updated: 0, revived: 0, removed: 0, same: 2, deleted: 1, unreadable: 0 });
   equal([Store.get('items', 'x').title, Store.get('items', 'y')], ['Neu', undefined]);
   const t = Date.now() + 1000;
-  file.items = [{ ...book('x', { title: 'Vom Handy' }), updatedAt: t }, { ...book('nagelneu'), updatedAt: t }, { id: 'z', deleted: true, updatedAt: t }, { id: 5 }, null];
-  equal(await Store.restore(file), { added: 1, updated: 1, revived: 0, removed: 1, same: 0, deleted: 0 });
+  file.items = [{ ...book('x', { title: 'Vom Handy' }), updatedAt: t }, { ...book(Store.newId(), { title: 'nagelneu' }), updatedAt: t }, { id: 'z', deleted: true, updatedAt: t }, { id: 5 }, null];
+  equal(await Store.restore(file), { added: 1, updated: 1, revived: 0, removed: 1, same: 0, deleted: 0, unreadable: 2 });
   await Store.reload();
   equal(Library.list({}, 'az').map((i) => i.title), ['nagelneu', 'Vom Handy'], 'nach dem Neuladen');
   let message = '';
@@ -449,6 +449,10 @@ test('Sicherung: Gelöschtes kommt nur auf Nachfrage zurück, dann vollständig'
   equal([numbers(await Store.restore(other)), Store.all('items').length], [[0, 0, 0, 0, 0, 0], count]);
   const fresh = JSON.parse(JSON.stringify(await Store.backup()));
   equal(['items', 'personal', 'loans', 'shelves', 'locations'].every((t) => fresh[t].filter((row) => !row.deleted && /^(me:)?w/.test(row.id)).every((row) => row.updatedAt > other[t].find((o) => o.id === row.id).updatedAt)), true, 'neuer als jeder Löschvermerk');
+  // Das zweite Gerät hat das Buch nach dem Löschen hier geändert: Dort gilt weiter die Änderung.
+  const mark = other.items.find((o) => o.id === 'w5').updatedAt, back = fresh.items.find((i) => i.id === 'w5');
+  await Store.save({ items: [{ ...back, title: 'Vom Handy' }] });
+  equal([back.updatedAt > mark, back.updatedAt < Date.now(), (await Store.restore(fresh)).updated, Store.get('items', 'w5').title], [true, true, 0, 'Vom Handy']);
   // Medium in der Datei neuer als der Löschvermerk, das Persönliche aber älter: kommt trotzdem zusammen zurück.
   await Library.remove([first]);
   const mixed = { ...file, items: [{ ...file.items.find((i) => i.id === 'w0'), updatedAt: Date.now() + 1000 }] };

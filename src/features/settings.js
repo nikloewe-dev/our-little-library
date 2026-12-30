@@ -22,7 +22,7 @@ const Settings = (() => {
   // Was beim Laden passiert ist; Zeilen ohne Medien fallen weg
   function showResult(r) {
     const lines = [['Neu dazugekommen', r.added], ['Aktualisiert', r.updated], ['Zurückgeholt', r.revived], ['Gelöscht, weil in der Datei gelöscht', r.removed],
-      ['Unverändert, hier schon aktuell', r.same], ['Nicht geladen, weil hier gelöscht', r.deleted]].filter(([, n]) => n);
+      ['Unverändert, hier schon aktuell', r.same], ['Nicht geladen, weil hier gelöscht', r.deleted], ['Nicht lesbar', r.unreadable]].filter(([, n]) => n);
     const close = sheet('Sicherung geladen', [
       lines.length ? el('dl', { className: 'result' }, lines.map(([name, n]) => [el('dt', { textContent: name }), el('dd', { textContent: Format.number(n) })])) : el('p', { textContent: 'In dieser Datei stehen keine Medien.' }),
       el('div', { className: 'row end' }, button('Fertig', () => close(), { kind: 'primary' }))]);
@@ -74,7 +74,7 @@ const Settings = (() => {
 
     const places = Parts.locations(), groups = Library.duplicates().length;
     const node = el('div', { className: 'settings' },
-      Parts.section('Sicherung', el('p', { className: 'muted', textContent: 'Alles liegt nur auf diesem Gerät. Speichere eine Sicherung und lade sie auf einem anderen Gerät, um die Bibliothek dorthin zu bringen. Beim Laden wird zusammengeführt; bei jedem Eintrag gilt die neuere Fassung. Was du hier gelöscht hast, kommt nur auf Nachfrage zurück.' }),
+      Parts.section('Sicherung', el('p', { className: 'muted', textContent: 'Alles liegt nur auf diesem Gerät. Speichere eine Sicherung und lade sie auf einem anderen Gerät, um die Bibliothek dorthin zu bringen. Beim Laden wird zusammengeführt; bei jedem Eintrag gilt die neuere Fassung. Medien, die du erst nach dem Speichern der Datei gelöscht hast, kommen nur auf Nachfrage zurück.' }),
         el('p', { className: 'muted small', textContent: last ? `Letzte Sicherung: ${Format.date(last)}` : 'Noch keine Sicherung gespeichert.' }),
         el('div', { className: 'row' }, button('Sicherung speichern', saveBackup, { icon: 'download', kind: 'primary' }), button('Sicherung laden', () => file.click(), { icon: 'upload' }), file)),
       Parts.section('Excel-Datei', el('p', { className: 'muted', textContent: 'Die ganze Bibliothek als Tabelle, zum Lesen, Sortieren und Drucken, auch mit deinen Notizen. Zurück in die App laden lässt sie sich nicht, dafür ist die Sicherung da.' }),

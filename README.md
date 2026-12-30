@@ -19,7 +19,7 @@ App auf dem Handy ganz schließen und neu öffnen.
 ## Bibliothek auf ein anderes Gerät bringen
 Einstellungen, „Sicherung speichern“, Datei übertragen, dort „Sicherung laden“. Beim Laden
 wird zusammengeführt: Bei jedem Eintrag gilt die neuere Fassung, nichts wird doppelt.
-Stehen in der Datei Bücher, die auf diesem Gerät gelöscht wurden, fragt die App, ob sie zurückkommen sollen.
+Stehen in der Datei Bücher, die auf diesem Gerät später gelöscht wurden, fragt die App, ob sie zurückkommen sollen.
 Die doppelt geklickte Datei und die Adresse im Internet haben getrennte Daten.
 
 „Als Excel-Datei speichern“ (Einstellungen, oder unter „Auswählen“ für einzelne Bücher) ergibt eine

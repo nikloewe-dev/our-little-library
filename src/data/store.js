@@ -154,13 +154,14 @@ const Store = (() => {
 
   // Führt eine Sicherung mit den Daten dieses Geräts zusammen: Bei jedem Eintrag gilt die neuere Fassung.
   // Medien, die hier nach dem Stand der Datei gelöscht wurden, bleiben gelöscht und werden als `deleted` gezählt.
-  // revive: holt auch sie zurück, mit neuem Zeitstempel, damit sie auf anderen Geräten ebenso gelten.
+  // revive: holt auch sie zurück, knapp neuer als der Löschvermerk: So gelten sie auch auf anderen Geräten,
+  // verdrängen dort aber nichts, was nach dem Löschen geändert wurde.
   async function restore(file, { revive = false } = {}) {
     if (file?.app !== FORMAT || !Array.isArray(file.items)) throw new Error('Das ist keine Sicherungsdatei dieser App.');
     // Version 2 kennt E-Books und Ausleihen. Die Daten sind sonst gleich, ältere Dateien passen unverändert.
     if (file.version > 2) throw new Error('Diese Datei stammt aus einer neueren Version. Bitte zuerst die App aktualisieren.');
     await reload(); // Stand der anderen Tabs
-    const result = { added: 0, updated: 0, revived: 0, removed: 0, same: 0, deleted: 0 };
+    const result = { added: 0, updated: 0, revived: 0, removed: 0, same: 0, deleted: 0, unreadable: 0 };
     const changes = {};
     // Was zu einem zurückgeholten Medium gehört, kommt mit, auch wenn der Löschvermerk dafür neuer ist.
     const back = { items: new Set(), shelves: new Set(), locations: new Set() };
@@ -170,7 +171,7 @@ const Store = (() => {
     for (const t of SHARED) {
       changes[t] = [];
       for (const row of Array.isArray(file[t]) ? file[t] : []) {
-        if (!validRow(row)) continue;
+        if (!validRow(row)) { if (t === 'items') result.unreadable++; continue; }
         const old = data[t].get(row.id);
         let updatedAt = Math.min(row.updatedAt, latest);
         const gone = old?.deleted && !row.deleted;
@@ -179,7 +180,7 @@ const Store = (() => {
             if (t === 'items' && !row.deleted) result[gone ? 'deleted' : 'same']++;
             continue;
           }
-          updatedAt = Math.max(Date.now(), old.updatedAt + 1);
+          updatedAt = old.updatedAt + 1;
         }
         const next = repair({ ...row, updatedAt }, t);
         changes[t].push(next);
