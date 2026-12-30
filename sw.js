@@ -36,7 +36,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   // Erst das Netz, damit eine neue Version beim nächsten Start ankommt; sonst die Kopie.
-  e.respondWith(fetch(e.request).then((response) => {
+  // no-cache: nachfragen, sonst mischt der Browser bis zu zehn Minuten lang alte und neue Dateien.
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then((response) => {
     if (response.ok) {
       const copy = response.clone();
       e.waitUntil(caches.open(CACHE).then((cache) => cache.put(e.request, copy)).catch(() => {}));
