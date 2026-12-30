@@ -131,7 +131,7 @@ const Store = (() => {
   }
 
   // Eine Sicherung kann von Hand geändert oder beschädigt sein: falsche Feldarten würden Seiten unbrauchbar machen.
-  const NUMBERS = ['createdAt', 'updatedAt', 'pages', 'runtime', 'page', 'minutes', 'percent', 'rating'];
+  const NUMBERS = ['createdAt', 'updatedAt', 'original', 'pages', 'runtime', 'page', 'minutes', 'percent', 'rating'];
   const CHOICES = { media: ['book', 'ebook', 'audio'], owner: ['me', 'mother', 'shared'], status: ['new', 'now', 'done', 'stopped', 'want', ''] };
   const text = (value) => (['string', 'number'].includes(typeof value) ? String(value) : '');
   function repair(row, t) {
@@ -173,16 +173,17 @@ const Store = (() => {
       for (const row of Array.isArray(file[t]) ? file[t] : []) {
         if (!validRow(row)) { if (t === 'items') result.unreadable++; continue; }
         const old = data[t].get(row.id);
-        let updatedAt = Math.min(row.updatedAt, latest);
+        let original = row.original, updatedAt = Math.min(row.updatedAt, latest);
         const gone = old?.deleted && !row.deleted;
         if (old && old.updatedAt >= updatedAt) {
           if (!gone || !(t === 'items' ? revive : belongs(t, row))) {
             if (t === 'items' && !row.deleted) result[gone ? 'deleted' : 'same']++;
             continue;
           }
+          original ||= row.updatedAt; // damit erkennbar bleibt, dass der Inhalt der alte ist
           updatedAt = old.updatedAt + 1;
         }
-        const next = repair({ ...row, updatedAt }, t);
+        const next = repair({ ...row, updatedAt, ...(t === 'personal' && original ? { original } : {}) }, t);
         changes[t].push(next);
         if (t !== 'items') continue;
         if (row.deleted) { if (old && !old.deleted) result.removed++; } else if (gone) {

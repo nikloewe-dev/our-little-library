@@ -427,6 +427,32 @@ test('Zwei Personen: Namen, eigener Lesestand, Löschen und ältere Sicherung', 
   await Store.setMeta('person', ''); await Store.setMeta('owner', undefined);
 });
 
+test('Listeneinträge verschieben: nur unberührte, umkehrbar, auch mit alter Importdatei', async () => {
+  await clear();
+  const T = 1798650166928, tag = Store.newId(), id = (n) => `liste-bibliothek-${tag}${n}`;
+  const own = (n, more) => ({ id: `me:${id(n)}`, itemId: id(n), person: 'me', status: 'new', notes: `Notiz ${n}`, updatedAt: T, ...more });
+  const file = { app: 'our-little-library', version: 2, items: [1, 2, 3, 4, 5].map((n) => ({ ...book(id(n), { owner: n === 5 ? 'me' : 'mother' }), updatedAt: T })), personal: [1, 2, 3, 4, 5].map((n) => own(n)) };
+  const load = async (options) => Store.restore(JSON.parse(JSON.stringify(file)), options);
+  const item = (n) => Store.get('items', id(n)), note = (n, who) => Library.mine(item(n), who).notes || '';
+  await load();
+  await Library.saveMine(item(2), { notes: 'von K geändert' }, 'me');
+  await Library.saveMine(item(3), { notes: 'von Ani' }, 'mother');
+  equal(Library.misplaced().map((p) => p.itemId).sort(), [id(1), id(4)]);
+  await Library.movePersonal();
+  equal([[1, 2, 3, 4, 5].map((n) => note(n, 'mother')), [1, 2, 3, 4, 5].map((n) => note(n, 'me'))], [['Notiz 1', '', 'von Ani', 'Notiz 4', ''], ['', 'von K geändert', 'Notiz 3', '', 'Notiz 5']]);
+  await load(); // dieselbe Importdatei noch einmal
+  equal([note(1, 'me'), note(1, 'mother'), Library.misplaced().length, Library.moved().length], ['', 'Notiz 1', 0, 2], 'alte Datei ändert nichts');
+  await Library.saveMine(item(4), { rating: 4 }, 'mother'); // ab jetzt Anis eigener Eintrag
+  await Library.movePersonalBack();
+  equal([note(1, 'me'), note(1, 'mother'), note(4, 'mother'), Library.misplaced().length, Library.moved().length], ['Notiz 1', '', 'Notiz 4', 1, 0], 'zurück');
+  await Library.movePersonal();
+  await Library.remove([1, 2, 3, 4, 5].map(item));
+  await load({ revive: true });
+  equal([note(1, 'me'), Library.misplaced().length], ['Notiz 1', 4], 'nach Löschen und Zurückholen wieder verschiebbar');
+  await Library.movePersonal();
+  equal([1, 2, 3, 4, 5].map((n) => note(n, 'mother')), ['Notiz 1', 'Notiz 2', 'Notiz 3', 'Notiz 4', '']);
+});
+
 test('Fortschritt', async () => {
   await clear();
   await Store.save({ items: [book('p', { pages: 400 }), book('h', { media: 'audio', runtime: 750 })] });

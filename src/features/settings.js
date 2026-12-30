@@ -72,11 +72,22 @@ const Settings = (() => {
       el('p', { className: 'muted', textContent: 'Optional. Mit einem eigenen kostenlosen Schlüssel fragt die App zusätzlich Google Books und findet öfter Klappentexte. Ohne Schlüssel sucht sie bei der Deutschen Nationalbibliothek und Open Library.' }),
       field('API-Schlüssel', key), el('p', { className: 'muted small', textContent: 'Der Schlüssel bleibt auf diesem Gerät und steht nicht in der Sicherung.' }), el('button', { className: 'button', textContent: 'Schlüssel speichern' }));
 
+    const wrong = Library.misplaced().length, moved = Library.moved().length, { me: first, mother: second } = Library.people();
+    const move = async (run, count, name) => {
+      try { await run(); } catch (error) { return toast(`Nicht gespeichert: ${error.message}`); }
+      App.refresh();
+      toast(`${Format.count(count, 'Eintrag zählt', 'Einträge zählen')} jetzt zu ${name}.`);
+    };
     const places = Parts.locations(), groups = Library.duplicates().length;
     const node = el('div', { className: 'settings' },
       Parts.section('Sicherung', el('p', { className: 'muted', textContent: 'Alles liegt nur auf diesem Gerät. Speichere eine Sicherung und lade sie auf einem anderen Gerät, um die Bibliothek dorthin zu bringen. Beim Laden wird zusammengeführt; bei jedem Eintrag gilt die neuere Fassung. Medien, die du erst nach dem Speichern der Datei gelöscht hast, kommen nur auf Nachfrage zurück.' }),
         el('p', { className: 'muted small', textContent: last ? `Letzte Sicherung: ${Format.date(last)}` : 'Noch keine Sicherung gespeichert.' }),
         el('div', { className: 'row' }, button('Sicherung speichern', saveBackup, { icon: 'download', kind: 'primary' }), button('Sicherung laden', () => file.click(), { icon: 'upload' }), file)),
+      (wrong > 0 || moved > 0) && Parts.section('Einträge aus den Bücherlisten',
+        wrong > 0 && el('p', { className: 'muted', textContent: `${Format.count(wrong, 'Status mit Notiz gehört', 'Status mit Notiz gehören')} zu Büchern von ${second}, ${wrong === 1 ? 'zählt' : 'zählen'} aber zu ${first}. Verschoben wird nur, was seit dem Import niemand geändert hat.` }),
+        wrong > 0 && button(`Zu ${second} verschieben`, () => move(Library.movePersonal, wrong, second)),
+        moved > 0 && el('p', { className: 'muted', textContent: `${Format.count(moved, 'Eintrag wurde', 'Einträge wurden')} zu ${second} verschoben.` }),
+        moved > 0 && button(`Zurück zu ${first}`, () => move(Library.movePersonalBack, moved, first), { kind: 'quiet' })),
       Parts.section('Excel-Datei', el('p', { className: 'muted', textContent: `Die ganze Bibliothek als Tabelle, zum Lesen, Sortieren und Drucken, mit Status, Bewertung und Notizen von ${Library.nameOf()}. Zurück in die App laden lässt sie sich nicht, dafür ist die Sicherung da.` }),
         button('Als Excel-Datei speichern', () => ExcelExport.save(), { icon: 'download' })),
       Parts.section('Namen', save),

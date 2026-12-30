@@ -36,7 +36,7 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
 - `personal`: Status, Fortschritt (`page`, `minutes` oder beim E-Book `percent`), Bewertung, Notizen, Zitate. Schlüssel `person:medium`.
   Personen sind `me` und `mother`, wie bei `owner`; die Kennungen bleiben, die Namen stehen in `Library.people()`.
   Wer das Gerät gerade benutzt, steht in `meta` (`person`). Wer später speichert (Notizen, Formular), hält die
-  Person beim Zeichnen fest und gibt sie an `mine(medium, wer)` und `saveMine()` weiter.
+  Person beim Zeichnen fest (`from`: aus den Bücherlisten von dieser Person verschoben und seitdem unberührt) und gibt sie an `mine(medium, wer)` und `saveMine()` weiter.
   Status `''` (oder kein Eintrag) heißt: noch offen, etwa nach einem Import; zählt nicht als ungelesen.
 - `loans`: Ausleihen gedruckter Bücher: `itemId`, `to`, `since`, `due`, `returned` (leer, solange
   verliehen), `notes`. Zurückgegebene bleiben als Historie stehen.

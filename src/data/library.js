@@ -13,7 +13,23 @@ const Library = (() => {
   async function usePerson(who) { await Store.setMeta('person', who); await Store.setMeta('owner', who); }
   // who festhalten, wenn später gespeichert wird: Inzwischen kann jemand anderes ausgewählt sein, auch in einem anderen Tab.
   const mine = (item, who = person()) => { const id = `${who}:${item.id}`; return Store.get('personal', id) || { id, itemId: item.id, person: who, status: '' }; }; // '' heißt: Status noch offen
-  const saveMine = (item, changes, who = person()) => Store.save({ personal: [{ ...mine(item, who), ...changes }] });
+  const saveMine = (item, changes, who = person()) => Store.save({ personal: [{ ...mine(item, who), from: '', original: 0, ...changes }] });
+
+  // Einträge aus den importierten Bücherlisten, die unter 'me' gelandet sind, obwohl das Buch 'mother' gehört.
+  // Nur unberührte: mit dem Zeitstempel des Imports, auch als `original` nach dem Zurückholen gelöschter Bücher.
+  // Frühere Versionen kannten `original` nicht; dort hat ein Zurückgeholtes denselben Zeitstempel wie sein Buch.
+  // from: von wem ein Eintrag verschoben wurde. saveMine() leert beides, sobald jemand etwas ändert.
+  const LISTED = 1798650166929;
+  const OWN = ['rating', 'started', 'finished', 'page', 'minutes', 'percent'];
+  const misplaced = () => Store.all('personal').filter((p) => {
+    const item = Store.get('items', p.itemId);
+    return item?.owner === 'mother' && item.id.startsWith('liste-') && p.id === `me:${item.id}` && !Store.get('personal', `mother:${item.id}`)
+      && p.status === 'new' && !p.quotes?.length && OWN.every((key) => !p[key]) && (p.from || (p.original || p.updatedAt) <= LISTED || p.updatedAt === item.updatedAt);
+  });
+  const moved = () => Store.all('personal').filter((p) => p.person === 'mother' && p.from === 'me' && Store.get('items', p.itemId) && !Store.get('personal', `me:${p.itemId}`));
+  const move = (rows, who) => Store.save({ personal: rows.flatMap((p) => [{ ...p, id: `${who}:${p.itemId}`, person: who, from: p.person }, { id: p.id, deleted: true }]) });
+  const movePersonal = () => move(misplaced(), 'mother');
+  const movePersonalBack = () => move(moved(), 'me');
 
   function withStatus(item, own, status) {
     const next = { ...own, status };
@@ -243,6 +259,6 @@ const Library = (() => {
     return () => Store.save({ items, personal: own, loans: lent }); // rückgängig machen
   }
 
-  return { loans, openLoans, loanOf, isLate, borrowers, chosen, person, usePerson, mine, saveMine, withStatus, percent, owners, people, nameOf, names, collection, split, authors, narrators, shelvesOf, locationName, locationOf,
+  return { loans, openLoans, loanOf, isLate, borrowers, chosen, person, usePerson, mine, saveMine, misplaced, moved, movePersonal, movePersonalBack, withStatus, percent, owners, people, nameOf, names, collection, split, authors, narrators, shelvesOf, locationName, locationOf,
     SORTS, heading, passes, list, values, related, duplicates, linkWorks, unlink, counts, suggestion, changeAll, remove, workKey };
 })();
