@@ -153,13 +153,18 @@ const Store = (() => {
   const validRow = (row) => row && typeof row === 'object' && typeof row.id === 'string' && Number.isFinite(row.updatedAt);
 
   // Führt eine Sicherung mit den Daten dieses Geräts zusammen: Bei jedem Eintrag gilt die neuere Fassung.
-  async function restore(file) {
+  // Medien, die hier nach dem Stand der Datei gelöscht wurden, bleiben gelöscht und werden als `deleted` gezählt.
+  // revive: holt auch sie zurück, mit neuem Zeitstempel, damit sie auf anderen Geräten ebenso gelten.
+  async function restore(file, { revive = false } = {}) {
     if (file?.app !== FORMAT || !Array.isArray(file.items)) throw new Error('Das ist keine Sicherungsdatei dieser App.');
     // Version 2 kennt E-Books und Ausleihen. Die Daten sind sonst gleich, ältere Dateien passen unverändert.
     if (file.version > 2) throw new Error('Diese Datei stammt aus einer neueren Version. Bitte zuerst die App aktualisieren.');
     await reload(); // Stand der anderen Tabs
-    const result = { added: 0, updated: 0, removed: 0 };
+    const result = { added: 0, updated: 0, revived: 0, removed: 0, same: 0, deleted: 0 };
     const changes = {};
+    // Was zu einem zurückgeholten Medium gehört, kommt mit, auch wenn der Löschvermerk dafür neuer ist.
+    const back = { items: new Set(), shelves: new Set(), locations: new Set() };
+    const belongs = (t, row) => (t === 'personal' || t === 'loans' ? back.items.has(row.itemId) : !!back[t]?.has(row.id));
     // Eine falsch gehende Uhr darf einen Eintrag nicht für immer zum neuesten machen.
     const latest = Date.now() + 86400000;
     for (const t of SHARED) {
@@ -167,16 +172,29 @@ const Store = (() => {
       for (const row of Array.isArray(file[t]) ? file[t] : []) {
         if (!validRow(row)) continue;
         const old = data[t].get(row.id);
-        const updatedAt = Math.min(row.updatedAt, latest);
-        if (old && old.updatedAt >= updatedAt) continue;
-        changes[t].push(repair({ ...row, updatedAt }, t));
+        let updatedAt = Math.min(row.updatedAt, latest);
+        const gone = old?.deleted && !row.deleted;
+        if (old && old.updatedAt >= updatedAt) {
+          if (!gone || !(t === 'items' ? revive : belongs(t, row))) {
+            if (t === 'items' && !row.deleted) result[gone ? 'deleted' : 'same']++;
+            continue;
+          }
+          updatedAt = Math.max(Date.now(), old.updatedAt + 1);
+        }
+        const next = repair({ ...row, updatedAt }, t);
+        changes[t].push(next);
         if (t !== 'items') continue;
-        if (row.deleted) { if (old && !old.deleted) result.removed++; } else if (old && !old.deleted) result.updated++;
-        else result.added++;
+        if (row.deleted) { if (old && !old.deleted) result.removed++; } else if (gone) {
+          result.revived++;
+          back.items.add(next.id);
+          for (const id of next.shelves) back.shelves.add(id);
+          if (next.location) back.locations.add(next.location);
+        } else result[old ? 'updated' : 'added']++;
       }
     }
+    const used = new Set([...all('items'), ...changes.items].map((i) => i.cover));
     changes.covers = (Array.isArray(file.covers) ? file.covers : [])
-      .filter((c) => typeof c?.id === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(c.data) && !coverKeys.has(c.id));
+      .filter((c) => used.has(c?.id) && typeof c.id === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(c.data) && !coverKeys.has(c.id));
     await write(changes);
     return result;
   }

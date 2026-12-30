@@ -198,6 +198,7 @@ textarea { display: block; resize: vertical; line-height: 1.5; }
 .blurb { white-space: pre-line; max-width: 68ch; }
 dl { display: grid; grid-template-columns: minmax(110px, max-content) 1fr; gap: 9px 18px; margin: 0; }
 dt { color: var(--muted); font-size: .92rem; } dd { margin: 0; }
+.result { grid-template-columns: 1fr max-content; margin-bottom: 18px; } .result dd { text-align: right; font-variant-numeric: tabular-nums; }
 .detail > .stack { margin-top: 34px; }
 .item-form { display: grid; gap: 16px; max-width: 760px; margin: 0 auto; }
 .item-form details { border-radius: var(--radius); background: rgb(234 226 214 / .45); padding: 4px 16px; }

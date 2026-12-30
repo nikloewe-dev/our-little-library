@@ -44,6 +44,7 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
 
 ## Regeln
 1. Gelöschtes bleibt als `deleted: true` stehen, sonst bringt eine alte Sicherung es zurück.
+   Zurück kommt es nur auf Nachfrage: `Store.restore(datei, { revive: true })`, mit allem, was zum Medium gehört.
 2. Änderungen immer über `Store.save()` (setzt den Zeitstempel für das Zusammenführen). Automatisch
    Ergänztes mit `keepTime`, damit es keine echte Änderung eines anderen Geräts verdrängt. `save()` schreibt nur geänderte
    Felder auf den Stand der Datenbank, weil mehrere Tabs offen sein können.

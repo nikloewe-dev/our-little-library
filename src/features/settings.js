@@ -11,13 +11,38 @@ const Settings = (() => {
     } catch (error) { toast(`Sicherung nicht möglich: ${error.message}`); }
   }
 
+  // Fragt, ob Gelöschtes aus der Datei zurückkommen soll; Schließen heißt: gelöscht lassen
+  const askDeleted = (count) => new Promise((resolve) => {
+    let answer = false;
+    const close = sheet('Gelöschte Medien zurückholen?', [
+      el('p', { textContent: `${Format.count(count, 'Medium', 'Medien')} aus dieser Datei ${count === 1 ? 'hast du auf diesem Gerät gelöscht. Beim Zurückholen kommt es' : 'hast du auf diesem Gerät gelöscht. Beim Zurückholen kommen sie'} so wieder, wie ${count === 1 ? 'es' : 'sie'} in der Datei ${count === 1 ? 'steht' : 'stehen'}, mit Status, Notizen, Ausleihen, Regalen und Standort.` }),
+      el('div', { className: 'row end' }, button('Gelöscht lassen', () => close()), button('Zurückholen', () => { answer = true; close(); }, { kind: 'primary' }))], { onclose: () => resolve(answer) });
+  });
+
+  // Was beim Laden passiert ist; Zeilen ohne Medien fallen weg
+  function showResult(r) {
+    const lines = [['Neu dazugekommen', r.added], ['Aktualisiert', r.updated], ['Zurückgeholt', r.revived], ['Gelöscht, weil in der Datei gelöscht', r.removed],
+      ['Unverändert, hier schon aktuell', r.same], ['Nicht geladen, weil hier gelöscht', r.deleted]].filter(([, n]) => n);
+    const close = sheet('Sicherung geladen', [
+      lines.length ? el('dl', { className: 'result' }, lines.map(([name, n]) => [el('dt', { textContent: name }), el('dd', { textContent: Format.number(n) })])) : el('p', { textContent: 'In dieser Datei stehen keine Medien.' }),
+      el('div', { className: 'row end' }, button('Fertig', () => close(), { kind: 'primary' }))]);
+  }
+
   async function loadBackup(file) {
     if (!file) return;
     try {
-      const r = await Store.restore(JSON.parse(await file.text()));
+      const data = JSON.parse(await file.text());
+      const r = await Store.restore(data);
       App.refresh();
+      if (r.deleted && await askDeleted(r.deleted)) {
+        // Der zweite Durchgang findet nur noch die gelöschten, alles andere ist schon übernommen.
+        const again = await Store.restore(data, { revive: true });
+        r.revived += again.revived;
+        r.deleted = again.deleted;
+        App.refresh();
+      }
       setTimeout(App.fillGaps, 5000);
-      toast(r.added + r.updated + r.removed ? `Zusammengeführt: ${r.added} neu, ${r.updated} aktualisiert, ${r.removed} gelöscht.` : 'Alle Medien dieser Datei waren schon auf dem neuesten Stand.');
+      showResult(r);
     } catch (error) { toast(error instanceof SyntaxError ? 'Diese Datei ist beschädigt oder keine Sicherung.' : error.message); }
   }
 
@@ -49,7 +74,7 @@ const Settings = (() => {
 
     const places = Parts.locations(), groups = Library.duplicates().length;
     const node = el('div', { className: 'settings' },
-      Parts.section('Sicherung', el('p', { className: 'muted', textContent: 'Alles liegt nur auf diesem Gerät. Speichere eine Sicherung und lade sie auf einem anderen Gerät, um die Bibliothek dorthin zu bringen. Beim Laden wird zusammengeführt; bei jedem Eintrag gilt die neuere Fassung.' }),
+      Parts.section('Sicherung', el('p', { className: 'muted', textContent: 'Alles liegt nur auf diesem Gerät. Speichere eine Sicherung und lade sie auf einem anderen Gerät, um die Bibliothek dorthin zu bringen. Beim Laden wird zusammengeführt; bei jedem Eintrag gilt die neuere Fassung. Was du hier gelöscht hast, kommt nur auf Nachfrage zurück.' }),
         el('p', { className: 'muted small', textContent: last ? `Letzte Sicherung: ${Format.date(last)}` : 'Noch keine Sicherung gespeichert.' }),
         el('div', { className: 'row' }, button('Sicherung speichern', saveBackup, { icon: 'download', kind: 'primary' }), button('Sicherung laden', () => file.click(), { icon: 'upload' }), file)),
       Parts.section('Excel-Datei', el('p', { className: 'muted', textContent: 'Die ganze Bibliothek als Tabelle, zum Lesen, Sortieren und Drucken, auch mit deinen Notizen. Zurück in die App laden lässt sie sich nicht, dafür ist die Sicherung da.' }),

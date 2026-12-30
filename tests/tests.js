@@ -413,16 +413,47 @@ test('Sicherung: Neueres gilt, Gelöschtes bleibt gelöscht', async () => {
   equal(file.covers.map((c) => c.id), ['own-1']); equal('meta' in file, false, 'Google-Schlüssel nicht in der Datei');
   await Store.save({ items: [{ ...Store.get('items', 'x'), title: 'Neu' }] });
   await Store.remove('items', ['y']);
-  equal(await Store.restore(file), { added: 0, updated: 0, removed: 0 });
+  equal(await Store.restore(file), { added: 0, updated: 0, revived: 0, removed: 0, same: 2, deleted: 1 });
   equal([Store.get('items', 'x').title, Store.get('items', 'y')], ['Neu', undefined]);
   const t = Date.now() + 1000;
-  file.items = [{ ...book('x', { title: 'Vom Handy' }), updatedAt: t }, { ...book('n1'), updatedAt: t }, { id: 'z', deleted: true, updatedAt: t }, { id: 5 }, null];
-  equal(await Store.restore(file), { added: 1, updated: 1, removed: 1 });
+  file.items = [{ ...book('x', { title: 'Vom Handy' }), updatedAt: t }, { ...book('nagelneu'), updatedAt: t }, { id: 'z', deleted: true, updatedAt: t }, { id: 5 }, null];
+  equal(await Store.restore(file), { added: 1, updated: 1, revived: 0, removed: 1, same: 0, deleted: 0 });
   await Store.reload();
-  equal(Library.list({}, 'az').map((i) => i.title), ['n1', 'Vom Handy'], 'nach dem Neuladen');
+  equal(Library.list({}, 'az').map((i) => i.title), ['nagelneu', 'Vom Handy'], 'nach dem Neuladen');
   let message = '';
   try { await Store.restore({ hallo: 1 }); } catch (e) { message = e.message; }
   equal(message, 'Das ist keine Sicherungsdatei dieser App.');
+});
+
+test('Sicherung: Gelöschtes kommt nur auf Nachfrage zurück, dann vollständig', async () => {
+  await clear();
+  const count = 1150, all = Array.from({ length: count }, (_, n) => book(`w${n}`, { shelves: ['wr'], location: 'wl' }));
+  all[0].cover = 'own-w'; all[1].shelves = ['wr2'];
+  await Store.save({ items: all, shelves: [{ id: 'wr', name: 'Krimis' }, { id: 'wr2', name: 'Romane' }, { id: 'wr3', name: 'Leer' }], locations: [{ id: 'wl', room: 'Flur' }], loans: [{ id: 'wa', itemId: 'w0', to: 'Jana', since: '2020-01-01', due: '', returned: '' }] });
+  await Library.saveMine(all[0], { status: 'done', rating: 4, notes: 'Schön' });
+  await Store.putCover('own-w', 'data:image/png;base64,AAAA');
+  const file = JSON.parse(JSON.stringify(await Store.backup()));
+  await Library.remove(all);
+  await Store.remove('shelves', ['wr', 'wr2', 'wr3']); await Store.remove('locations', ['wl']);
+  await Store.dropCover('own-w');
+  const other = JSON.parse(JSON.stringify(await Store.backup())); // ein zweites Gerät, auf dem auch alles gelöscht ist
+  const numbers = (r) => [r.added, r.updated, r.revived, r.removed, r.same, r.deleted];
+  equal([numbers(await Store.restore(file)), Store.all('items').length, Store.all('personal').length, Store.hasCover('own-w')], [[0, 0, 0, 0, 0, count], 0, 0, false], 'ohne Nachfrage');
+  const start = performance.now(), r = await Store.restore(file, { revive: true }), time = performance.now() - start;
+  await Store.reload();
+  const first = Store.get('items', 'w0');
+  equal([numbers(r), Store.all('items').length], [[0, 0, count, 0, 0, 0], count]);
+  equal([Library.mine(first).status, Library.mine(first).rating, Library.mine(first).notes, Library.loanOf(first).to, Store.hasCover('own-w')], ['done', 4, 'Schön', 'Jana', true]);
+  equal([Store.all('shelves').map((s) => s.id).sort(), Library.locationName(Store.get('locations', 'wl')) !== '', Store.get('shelves', 'wr3')], [['wr', 'wr2'], true, undefined], 'nur benutzte Regale');
+  // Austausch: Der alte Löschvermerk des zweiten Geräts verliert, und die neue Sicherung holt dort alles ohne Nachfrage zurück.
+  equal([numbers(await Store.restore(other)), Store.all('items').length], [[0, 0, 0, 0, 0, 0], count]);
+  const fresh = JSON.parse(JSON.stringify(await Store.backup()));
+  equal(['items', 'personal', 'loans', 'shelves', 'locations'].every((t) => fresh[t].filter((row) => !row.deleted && /^(me:)?w/.test(row.id)).every((row) => row.updatedAt > other[t].find((o) => o.id === row.id).updatedAt)), true, 'neuer als jeder Löschvermerk');
+  // Medium in der Datei neuer als der Löschvermerk, das Persönliche aber älter: kommt trotzdem zusammen zurück.
+  await Library.remove([first]);
+  const mixed = { ...file, items: [{ ...file.items.find((i) => i.id === 'w0'), updatedAt: Date.now() + 1000 }] };
+  equal([numbers(await Store.restore(mixed)), Library.mine(first).rating, Library.loanOf(first).to], [[0, 0, 1, 0, 0, 0], 4, 'Jana']);
+  return `${count} Bücher in ${Math.round(time)} ms`;
 });
 
 test('Excel-Datei: Text bleibt Text, Daten und Zahlen sind echte', async () => {
