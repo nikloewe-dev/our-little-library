@@ -3,10 +3,10 @@
 const App = (() => {
   const VIEWS = {
     home: () => Home.view(), library: (a) => ShelfView.view(a), audio: (a) => ShelfView.view(a, { audio: true }), shelves: (a) => Shelves.view(a),
-    item: (a) => Detail.view(a), edit: (a) => ItemForm.view(a), rescan: (a) => Rescan.view(a), new: (a) => ItemForm.viewNew(a), add: (a) => Add.view(a),
+    item: (a) => Detail.view(a), edit: (a) => ItemForm.view(a), rescan: (a) => Rescan.view(a), match: () => MatchScan.view(), new: (a) => ItemForm.viewNew(a), add: (a) => Add.view(a),
     scan: (a) => Scan.view(a), tray: () => Scan.viewTray(), loans: () => Loans.view(), settings: () => Settings.view(), duplicates: () => Settings.viewDuplicates(),
   };
-  const TAB = { home: 'home', loans: 'home', library: 'library', item: 'library', edit: 'library', rescan: 'library', audio: 'audio', shelves: 'shelves', add: 'add', new: 'add', scan: 'add', tray: 'add' };
+  const TAB = { home: 'home', loans: 'home', library: 'library', item: 'library', edit: 'library', rescan: 'library', audio: 'audio', shelves: 'shelves', add: 'add', new: 'add', scan: 'add', match: 'add', tray: 'add' };
   const app = { draft: null, fresh: true };
   let current = null, depth = 0;
   const scrolls = {};

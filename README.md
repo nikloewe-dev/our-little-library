@@ -33,6 +33,8 @@ Speichere ab und zu eine Sicherung. Wer die Browserdaten löscht, löscht auch d
 - Nach Titel, Autor oder Erstveröffentlichung sortiert, hat die Bibliothek eine Leiste zum Springen.
   Ein Tipp auf den Autor zeigt alles von ihm, ein Standort unter „Regale“ alles, was dort steht.
 - Fehlt ein Cover, sucht die App es im Hintergrund, aber nur bei Büchern mit ISBN. So passt es zur Ausgabe.
+- „Nachscannen“ (unter „Buch scannen“) ordnet gescannte Bücher vorhandenen Einträgen ohne ISBN zu und
+  ergänzt ISBN, Cover und leere Angaben. Ist die Zuordnung nicht eindeutig, fragt die App.
 - Google Books nur mit eigenem Schlüssel (Einstellungen, Google Books).
 - Cover kommen von Open Library und, mit Schlüssel, von Google Books. Fehlt eines, kann man
   das Buch fotografieren.

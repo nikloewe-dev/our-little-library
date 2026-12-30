@@ -271,9 +271,26 @@ test('Cover nachtragen: nur mit ISBN, nie Vorhandenes oder Entferntes', async ()
   let blocked = 1;
   Books.coverByIsbn = async (isbn) => { if (blocked-- > 0) throw new Error('HTTP 429'); asked.push(isbn); return isbn === isbn13 ? `https://example.org/isbn/${isbn}` : ''; };
   try { equal([await Covers.fill((url) => kept.push(url), 0), await Covers.fill(null, 0)], [2, 0]); } finally { Books.coverByIsbn = original; }
-  equal([asked, kept.length], [[isbn13, isbn13, '9783551551672'], 2]);
+  equal([asked.sort(), kept.length], [[isbn13, isbn13, '9783551551672'], 2]);
   equal(['mit', 'zehn', 'ohne', 'hat', 'weg', 'keins'].map((id) => (Store.get('items', id).cover || '').slice(-6)), ['281550', '281550', '', '/a.jpg', '', '']);
   equal(Store.get('items', 'mit').updatedAt, before);
+});
+
+test('Nachscannen: sicher zuordnen, sonst fragen, Eingetragenes bleibt', () => {
+  const isbn = '9783426281550';
+  const draft = { media: 'book', title: 'Der Heimweg', subtitle: 'Psychothriller', author: 'Sebastian Fitzek', publisher: 'Droemer', year: '2020', pages: 392, binding: 'Hardcover', language: 'Deutsch', isbn13: isbn };
+  const a = book('a', { title: 'Der Heimweg', author: 'Sebastian Fitzek', binding: 'Hardcover', genre: 'Mein Genre' });
+  const find = (items, drafts = [draft]) => { const f = Matching.find(isbn, drafts, items); return f.clear ? `=${f.clear.id}` : f.options.map((i) => i.id).join() || (f.known ? 'bekannt' : 'neu'); };
+  equal(find([a, book('x', { title: 'Der Augensammler', author: 'Sebastian Fitzek' })]), '=a');
+  equal(find([a, { ...a, id: 'b', owner: 'mother' }]), 'a,b', 'zwei Einträge: fragen');
+  equal([find([{ ...a, binding: 'Taschenbuch' }]), find([{ ...a, language: 'Englisch' }]), find([{ ...a, year: '2022' }]), find([{ ...a, author: '' }])], ['a', 'a', 'a', 'a'], 'Widerspruch: fragen');
+  equal([find([{ ...a, title: 'Der Heimwgeg' }]), find([{ ...a, title: 'Heimweg' }]), find([{ ...a, title: 'Der Heimweg - Psychothriller' }]), find([{ ...a, author: 'Sebastian Fitzeck' }])], ['a', 'a', '=a', 'a']);
+  equal([find([{ ...a, title: 'Der Augensammler' }]), find([{ ...a, isbn13: '9783551551672' }]), find([{ ...a, media: 'audio' }]), find([], [])], ['neu', 'neu', 'neu', 'neu']);
+  const done = { ...a, id: 'c', isbn13: isbn };
+  equal([find([done]), find([done, a]), find([done, a], [])], ['bekannt', 'a', 'a'], 'weiteres Exemplar');
+  const add = Matching.additions(isbn, draft, { ...a, publisher: 'Von Hand' }, 'https://example.org/c.jpg');
+  equal([add.isbn13, add.isbn10, add.subtitle, add.pages, add.cover, 'publisher' in add, 'genre' in add, 'title' in add], [isbn, '3426281554', 'Psychothriller', 392, 'https://example.org/c.jpg', false, false, false]);
+  equal(['cover' in Matching.additions(isbn, draft, { ...a, noCover: true }, 'x'), Object.keys(Matching.additions(isbn, { ...draft, isbn13: '9783551551672' }, a)).length], [false, 2]);
 });
 
 test('Status offen, Überschriften und viele Duplikate', async () => {

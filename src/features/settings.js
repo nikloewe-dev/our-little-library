@@ -59,6 +59,7 @@ const Settings = (() => {
       Parts.section('Standorte', places.map((l) => el('div', { className: 'setting-line' }, icon('pin'), el('span', { textContent: Library.locationName(l) }), el('span', { className: 'muted small', textContent: Format.count(Library.list({ location: l.id }).length, 'Buch', 'Bücher') }),
         iconButton('edit', 'Bearbeiten', async () => { if (await Parts.editLocation(l)) App.refresh(); }), iconButton('trash', 'Löschen', () => removeLocation(l)))),
       button('Neuer Standort', async () => { if (await Parts.editLocation()) App.refresh(); }, { icon: 'plus', kind: 'quiet' })),
+      MatchScan.missing() > 0 && Parts.section('ISBN und Cover', el('p', { className: 'muted', textContent: `${Format.count(MatchScan.missing(), 'gedrucktes Buch hat', 'gedruckte Bücher haben')} noch keine ISBN. Beim Nachscannen ordnet die App jedes Buch seinem Eintrag zu.` }), button('Bücher nachscannen', () => App.go('match'), { icon: 'scan' })),
       Parts.section('Mehrfach vorhanden', el('p', { className: 'muted', textContent: groups ? `${Format.count(groups, 'Werk ist', 'Werke sind')} mehr als einmal in der Bibliothek.` : 'Nichts ist doppelt.' }), groups > 0 && button('Ansehen', () => App.go('duplicates'), { icon: 'copy' })),
       Parts.section('Google Books', google));
     return { title: 'Einstellungen', back: 'home', node };

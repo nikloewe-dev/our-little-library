@@ -1,5 +1,5 @@
 // Barcode scannen: ein Buch, oder viele hintereinander (Serie) mit anschließender Prüfung.
-// Global: Scan. Benutzt: Store, Library, Barcode, Books, Isbn, Add, ItemForm, Parts, Cover, Format, dom.js, App
+// Global: Scan. Benutzt: MatchScan, Store, Library, Barcode, Books, Isbn, Add, ItemForm, Parts, Cover, Format, dom.js, App
 'use strict';
 const Scan = (() => {
   let stream = null, run = 0, tone;
@@ -53,8 +53,9 @@ const Scan = (() => {
   }
 
   // lookup(isbn, target): eigene Suche statt "neues Medium hinzufügen"; dann immer nur ein Buch
-  function view(media = 'book', { lookup } = {}) {
-    let series = !lookup && Store.meta('series', false), busy = false, last = '', lastAt = 0;
+  // each(isbn): viele nacheinander, die der Aufrufer selbst verarbeitet; ergibt die Meldung dazu. below: sein Bereich unter der Kamera
+  function view(media = 'book', { lookup, each, below } = {}) {
+    let series = !lookup && !each && Store.meta('series', false), busy = false, last = '', lastAt = 0;
     const video = el('video', { muted: true, playsInline: true, 'aria-label': 'Kamerabild' });
     const status = el('p', { className: 'scan-status', role: 'status' });
     const target = el('div', { className: 'results', 'aria-live': 'polite' });
@@ -75,11 +76,12 @@ const Scan = (() => {
 
     async function found(code) {
       if (!Isbn.valid(code)) { status.textContent = 'Das ist kein Buch-Barcode. Die Nummer beginnt bei Büchern mit 978 oder 979.'; return; }
-      if (series) {
+      if (series || each) {
         // Derselbe Barcode bleibt meist noch einen Moment im Bild.
         if (code === last && Date.now() - lastAt < 4000) { lastAt = Date.now(); return; }
         last = code; lastAt = Date.now();
         beep();
+        if (each) { status.textContent = each(code); return; }
         const again = tray().some((t) => t.isbn === code);
         const entry = { id: Store.newId(), isbn: code, state: 'search', media };
         await change((list) => [...list, entry]);
@@ -165,12 +167,20 @@ const Scan = (() => {
     };
 
     const node = el('div', { className: 'scan' },
-      !lookup && choice('Art des Scannens', { one: 'Ein Buch', many: 'Mehrere nacheinander' }, series ? 'many' : 'one', (v) => { series = v === 'many'; Store.setMeta('series', series); }),
-      camera, status, el('div', { className: 'row center' }, retry), !lookup && trayBox, target, form,
-      el('div', { className: 'row center' }, photo, button('Foto eines Barcodes', () => photo.click(), { icon: 'camera', kind: 'quiet' })));
+      !lookup && !each && choice('Art des Scannens', { one: 'Ein Buch', many: 'Mehrere nacheinander' }, series ? 'many' : 'one', (v) => { series = v === 'many'; Store.setMeta('series', series); }),
+      camera, status, el('div', { className: 'row center' }, retry), below || (!lookup && trayBox), target, form,
+      el('div', { className: 'row center' }, photo, button('Foto eines Barcodes', () => photo.click(), { icon: 'camera', kind: 'quiet' })),
+      !lookup && !each && media === 'book' && MatchScan.missing() > 0 && Parts.section('Schon in der Bibliothek?', el('p', { className: 'muted', textContent: `${Format.count(MatchScan.missing(), 'Buch hat', 'Bücher haben')} noch keine ISBN. Scanne sie nacheinander, dann ergänzt die App ISBN und Cover.` }),
+        button('Vorhandene Bücher nachscannen', () => App.go('match'), { icon: 'scan' })));
     drawTray();
     return { title: 'Scannen', back: 'home', node, ready: start, leave: stop };
   }
+
+  // Vom Nachscannen: ein Buch, das noch nicht in der Bibliothek steht, zum Prüfen vormerken
+  const addToTray = async (isbn, drafts) => {
+    const entry = { id: Store.newId(), isbn, media: drafts[0]?.media || 'book', ...(drafts.length === 1 ? { state: 'ok', item: ItemForm.toItem(drafts[0], { cover: await Books.findCover(drafts[0]) }) } : drafts.length ? { state: 'choose', drafts, message: 'Mehrere Ausgaben gefunden' } : { state: 'none', message: 'Nichts gefunden' }) };
+    return change((all) => [...all, entry]);
+  };
 
   // ---- Gescannte Medien prüfen und gesammelt speichern
   function viewTray() {
@@ -248,5 +258,5 @@ const Scan = (() => {
     } };
   }
 
-  return { view, viewTray, stop };
+  return { view, viewTray, addToTray, trayCount: () => tray().length, stop };
 })();

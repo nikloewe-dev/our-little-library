@@ -17,6 +17,7 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
     src/data/library.js   Regeln: Suche, Filter, Duplikate, Fortschritt (kein Bildschirm-Code)
     src/services/         books.js (Buchdaten), years.js (Erstveröffentlichung nachtragen), covers.js (Cover nachtragen, nur mit ISBN), barcode.js (EAN-13 aus Bildern)
     src/features/         eine Datei je Bildschirm; parts.js und cover.js sind gemeinsame Teile;
+                          matchscan.js gibt vorhandenen Einträgen per Serien-Scan ISBN und Cover (Regeln: services/matching.js);
                           rescan.js überschreibt die Angaben eines vorhandenen Mediums
     src/main.js           Start, Navigation, App.go(), App.refresh()
 
@@ -37,7 +38,7 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
 - `loans`: Ausleihen gedruckter Bücher: `itemId`, `to`, `since`, `due`, `returned` (leer, solange
   verliehen), `notes`. Zurückgegebene bleiben als Historie stehen.
 - `shelves`, `locations`, `settings` (Namen); `covers` (Bilder); `meta` (nur dieses Gerät: Ansicht,
-  Google-Schlüssel, Scan-Liste, vergebliche Jahres- und Coversuchen; nie in der Sicherung).
+  Google-Schlüssel, Scan-Liste, Nachscan-Liste, vergebliche Jahres- und Coversuchen; nie in der Sicherung).
 - Sicherung: Version 2 seit E-Books und Ausleihe; Version 1 wird weiter gelesen.
 
 ## Regeln
