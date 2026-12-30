@@ -5,7 +5,7 @@ const tests = [];
 const test = (name, run) => tests.push([name, run]);
 const equal = (a, b, note = '') => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${note} erwartet ${JSON.stringify(b)}, bekommen ${JSON.stringify(a)}`); };
 const book = (id, props = {}) => ({ id, media: 'book', owner: 'me', title: id, author: '', shelves: [], createdAt: 1, ...props });
-const clear = async () => { for (const t of ['items', 'personal', 'shelves', 'locations', 'settings']) { const ids = Store.all(t).map((r) => r.id); if (ids.length) await Store.remove(t, ids); } };
+const clear = async () => { for (const t of ['items', 'personal', 'loans', 'shelves', 'locations', 'settings']) { const ids = Store.all(t).map((r) => r.id); if (ids.length) await Store.remove(t, ids); } };
 
 test('ISBN prüfen und umrechnen', () => {
   equal(Isbn.to13('3-551-55167-7'), '9783551551672');
@@ -106,9 +106,102 @@ test('Suche, Filter und Sortierung', async () => {
   equal(ids({ text: 'morder' }), ['b'], 'ohne Umlaut'); equal(ids({ text: 'heidenreich hobbit' }), ['c']); equal(ids({ text: '978-3-426' }), ['a']); equal(ids({ text: 'audible' }), ['c']);
   equal(ids({ shelf: 's1' }), ['a']); equal(ids({ rating: '4' }), ['b']); equal(ids({ yearFrom: '2015' }), ['a']);
   equal(ids({}, 'author'), ['b', 'a', 'c']); equal(ids({}, 'za')[0], 'b'); equal(ids({}, 'added'), ['c', 'b', 'a']); equal(ids({}, 'runtime')[0], 'c');
-  equal(Library.counts(), { all: 3, books: 2, audio: 1, me: 1, mother: 2, shared: 0, read: 1, unread: 1, heard: 0 });
+  equal(Library.counts(), { all: 3, books: 2, ebooks: 0, audio: 1, me: 1, mother: 2, shared: 0, read: 1, unread: 1, heard: 0, lent: 0, late: 0 });
   await Store.remove('shelves', ['s1']);
   equal(Library.shelvesOf(Store.get('items', 'a')), [], 'gelöschtes Regal'); equal(Library.list().length, 3);
+});
+
+const entry = (title, author, year, more = {}) => ({ title, author, year, language: 'Deutsch', ...more });
+test('Erstveröffentlichung: ältester Eintrag desselben Werkes', () => {
+  const want = { title: 'Tintenherz', author: 'Cornelia Funke' };
+  equal(Books.earliest([entry('Tintenherz', 'Cornelia Funke', '2005'), entry('Tintenherz', 'Cornelia Funke', '2003'), entry('Tintenherz', 'Paul Anders', '1990'),
+    entry('Tintenherz und mehr', 'Cornelia Funke', '1999'), entry('Tintenherz', 'Cornelia Funke', '2001', { language: 'Englisch' })], want).year, '2003');
+  equal(Books.earliest([entry('Momo oder die seltsame Geschichte', 'Michael Ende', '1973')], { title: 'Momo', author: 'Michael Ende' }).year, '1973');
+  equal(Books.earliest([], want).year, '');
+  equal([Books.earliest([entry('Tintenherz', 'Cornelia Funke', '2002', { estimated: true }), entry('Tintenherz', 'Cornelia Funke', '2003')], want).year,
+    Books.earliest([entry('Tintenherz', 'Cornelia Funke', '1990', { estimated: true }), entry('Tintenherz', 'Cornelia Funke', '2003')], want).year], ['2003', '1990'], 'geschätztes Jahr');
+  const t = Books.fromMarc(marc('00000pam a2200000 c 4500', [['041', [['a', 'ger'], ['h', 'swe']]], ['100', [['a', 'Larsson, Stieg'], ['d', '1954-2004'], ['4', 'aut']]], ['245', [['a', 'Verblendung'], ['c', 'Stieg Larsson. Aus dem Schwed. von Wibke Kuhn']]],
+    ['264', [['c', '2006']]], ['700', [['a', 'Larsson, Stieg'], ['t', 'Män som hatar kvinnor'], ['g', 'dt.']]]]));
+  equal([t.translated, t.born, t.originalTitle, t.author], [true, 1954, 'Män som hatar kvinnor', 'Stieg Larsson']);
+});
+
+test('Erstveröffentlichung nachtragen: nur leere Felder, Zeitstempel bleibt', async () => {
+  await clear();
+  await Store.setMeta('yearTried', {});
+  await Store.save({ items: [book('leer', { author: 'A' }), book('hand', { author: 'A', workYear: '1950' }), book('nichts', { author: 'A' }), book('ohne'), book('geleert', { author: 'A' })] });
+  await Years.skip(Store.get('items', 'geleert'));
+  const before = Store.get('items', 'leer').updatedAt, original = Books.firstYear, asked = [];
+  Books.firstYear = async (item) => { asked.push(item.id); return item.id === 'leer' ? '1995' : ''; };
+  try { equal(await Years.fill(0), 1); equal(await Years.fill(0), 0); } finally { Books.firstYear = original; }
+  equal(asked, ['leer', 'nichts'], 'nur einmal gefragt');
+  equal(['leer', 'hand', 'nichts', 'geleert'].map((id) => Store.get('items', id).workYear || ''), ['1995', '1950', '', '']);
+  equal(Store.get('items', 'leer').updatedAt, before);
+});
+
+test('Filter: Erstveröffentlichung und Ausgabe getrennt', async () => {
+  await clear();
+  await Store.save({ items: [book('a', { workYear: '1995', year: '2009' }), book('b', { workYear: '2009', year: '2009' }), book('c', { year: '1995' })] });
+  const ids = (f, s) => Library.list(f, s).map((i) => i.id).sort();
+  equal([ids({ workFrom: '1990', workTo: '2000' }), ids({ yearTo: '2000' }), ids({ workFrom: '1990' }), ids({ workTo: '2020', yearFrom: '2000' })], [['a'], ['c'], ['a', 'b'], ['a', 'b']]);
+  equal(Library.list({}, 'workYear').map((i) => i.id), ['b', 'a', 'c']);
+});
+
+test('E-Books: Regeln, Fortschritt, Links, Sicherung', async () => {
+  await clear();
+  await Store.save({ items: [book('p', { title: 'Momo', author: 'Michael Ende', pages: 300 }), book('e', { title: 'Momo', author: 'Michael Ende', media: 'ebook', provider: 'Kindle', asin: 'B00ABCDEFG' }),
+    book('t', { title: 'Momo', author: 'Michael Ende', media: 'ebook', provider: 'Tolino' }), book('h', { title: 'Der Hobbit', media: 'audio' })] });
+  const [p, e, t] = ['p', 'e', 't'].map((id) => Store.get('items', id)), ids = (list) => list.map((i) => i.id).sort();
+  equal([ids(Library.related(p).format), ids(Library.related(e).format), ids(Library.related(e).edition), ids(Library.related(e).same)], [['e', 't'], ['p'], ['t'], []]);
+  equal(Library.related({ ...e, id: 'neu', title: 'Anders' }).same.map((i) => i.id), ['e'], 'gleiche ASIN');
+  await Library.saveMine(e, { status: 'now', percent: 42 }); await Library.saveMine(t, { status: 'done' });
+  equal([Library.percent(e), Library.percent(t), Library.percent(p)], [42, 100, null]);
+  const n = Library.counts();
+  equal([n.books, n.ebooks, n.audio, n.read, n.unread], [1, 2, 1, 1, 1]);
+  equal([ids(Library.list({ media: 'ebook' })), ids(Library.list({ media: 'reading' })), ids(Library.list({ text: 'kindle' }))], [['e', 't'], ['e', 'p', 't'], ['e']]);
+  equal(Books.fromLink('https://www.amazon.de/dp/B00ABCDEFG?ref=x', 'ebook'), { link: 'https://www.amazon.de/dp/B00ABCDEFG?ref=x', provider: 'Kindle', asin: 'B00ABCDEFG' });
+  equal([Books.fromLink('https://www.amazon.de/dp/3551551677', 'ebook').asin, Books.fromLink('https://amazon.example.com/dp/B00ABCDEFG', 'ebook').provider], ['', 'Sonstige']);
+  const file = JSON.parse(JSON.stringify(await Store.backup()));
+  await Store.remove('items', ['e']);
+  file.items = file.items.map((i) => ({ ...i, updatedAt: Date.now() + 1000 }));
+  await Store.restore(file);
+  equal([Store.get('items', 'e').media, Store.get('items', 'e').asin, file.version], ['ebook', 'B00ABCDEFG', 2]);
+  equal((await Store.restore({ app: 'our-little-library', version: 1, items: [{ ...book(Store.newId()), updatedAt: 5 }] })).added, 1, 'alte Sicherung');
+  const d = Books.fromMarc(marc('00000nam a2200000uc 4500', [['020', [['a', '9783426439838']]], ['245', [['a', 'Der Heimweg']]], ['300', [['a', 'Online-Ressource, 400 Seiten']]], ['338', [['b', 'cr']]]]));
+  equal([d.media, d.pages], ['ebook', 400]);
+  const converted = Books.asEbook({ ...d, media: 'book', binding: 'Hardcover', year: '2020', isbns: ['9783426281550'], covers: ['https://x'] });
+  equal([converted.media, converted.isbn13, converted.year, converted.binding, converted.covers], ['ebook', '', undefined, undefined, []]);
+});
+
+test('Ausleihe: Filter, überfällig, Löschen und Sicherung', async () => {
+  await clear();
+  await Store.save({ items: ['a', 'b', 'c'].map((id) => book(id)).concat(book('e', { media: 'ebook' })),
+    loans: [{ id: 'l1', itemId: 'a', to: 'Jana', since: '2020-01-01', due: '2020-02-01', returned: '' }, { id: 'l2', itemId: 'b', to: 'Tom', since: '2020-01-01', due: '2999-01-01', returned: '' }, { id: 'l3', itemId: 'c', to: 'Jana', since: '2020-01-01', due: '2020-02-01', returned: '2020-03-01' }] });
+  const ids = (lent) => Library.list({ lent }).map((i) => i.id).sort();
+  equal([ids('out'), ids('late'), ids('in')], [['a', 'b'], ['a'], ['c']]);
+  equal([Library.counts().lent, Library.counts().late, Library.borrowers()], [2, 1, ['Jana', 'Tom']]);
+  const file = JSON.parse(JSON.stringify(await Store.backup()));
+  const undo = await Library.remove([Store.get('items', 'a')]);
+  equal([Library.loans().length, Store.get('loans', 'l1')], [2, undefined]);
+  await undo();
+  equal(Library.loanOf(Store.get('items', 'a')).to, 'Jana');
+  equal(file.loans.filter((l) => !l.deleted).length, 3);
+});
+
+test('Datenbank: Version 1 wird ohne Verlust erweitert', async () => {
+  const name = 'our-little-library-test-alt';
+  await new Promise((done) => { indexedDB.deleteDatabase(name).onsuccess = done; });
+  await new Promise((done, fail) => {
+    const req = indexedDB.open(name, 1);
+    req.onerror = fail;
+    req.onupgradeneeded = () => { for (const t of ['items', 'personal', 'shelves', 'locations', 'settings', 'covers', 'meta']) req.result.createObjectStore(t, { keyPath: 'id' }); };
+    req.onsuccess = () => { const tx = req.result.transaction('items', 'readwrite'); tx.objectStore('items').put({ ...book('alt', { title: 'Altes Buch' }), updatedAt: 1 }); tx.oncomplete = () => { req.result.close(); done(); }; };
+  });
+  try {
+    await Store.open(name);
+    equal(Library.list().map((i) => i.title), ['Altes Buch']);
+    await Store.save({ loans: [{ id: 'x', itemId: 'alt', to: 'Jana', since: '2020-01-01' }] });
+    equal(Library.counts().lent, 1);
+  } finally { await Store.open('our-little-library-test'); }
 });
 
 test('Fortschritt', async () => {

@@ -17,6 +17,8 @@ function el(tag, props = {}, ...children) {
 const ICONS = {
   home: 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z',
   books: 'M5 4h4v16H5zM9 6h4v14H9zM13.5 6.5l3.8-1 3.7 13.6-3.8 1z',
+  ebook: 'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 7h8M8 10.5h8M8 14h5M11 18h2',
+  lend: 'M4 12h12M12 7l5 5-5 5M20 4v16',
   headphones: 'M4 15v-2a8 8 0 0 1 16 0v2M4 15a2 2 0 0 1 2-1h1v6H6a2 2 0 0 1-2-2zM20 15a2 2 0 0 0-2-1h-1v6h1a2 2 0 0 0 2-2z',
   shelf: 'M4 4v16M20 4v16M4 11h16M4 19h16M7 11V6h3v5M10 11V7h2v4M8 19v-5h2v5M13 19v-5h3v5',
   scan: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8v8M11 8v8M13.5 8v8M16 8v8',

@@ -8,8 +8,8 @@ const Books = (() => {
   const OL = 'https://openlibrary.org';
   const GOOGLE = 'https://www.googleapis.com/books/v1/volumes';
 
-  async function get(url, type) {
-    const response = await fetch(url, { signal: AbortSignal.timeout(15000), credentials: 'omit' });
+  async function get(url, type, wait = 15000) {
+    const response = await fetch(url, { signal: AbortSignal.timeout(wait), credentials: 'omit' });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response[type]();
   }
@@ -47,7 +47,8 @@ const Books = (() => {
     const texts = (code, ...tags) => fields(...tags).flatMap((f) => values(f, code));
 
     const type = record.getElementsByTagNameNS('*', 'leader')[0]?.textContent[6];
-    const media = type === 'i' ? 'audio' : 'book';
+    const online = texts('b', '338').includes('cr') || texts('a', '300').some((t) => /online-ressource/i.test(t));
+    const media = type === 'i' ? 'audio' : online ? 'ebook' : 'book';
 
     // Bei mehrbändigen Werken steht auch die Nummer des Gesamtwerks dabei; die eigene hat zusätzlich $9.
     const isbnFields = fields('020');
@@ -67,6 +68,13 @@ const Books = (() => {
     const narrators = media === 'audio' ? role(/\b(nrt|spk|act)\b|erzähler|sprecher/i) : [];
     if (!authors.length && fields('100').length) authors.push(persons[0].name);
 
+    // Lebensdaten und Übersetzung braucht nur firstYear().
+    const born = Number(fields('100', '700').find((f) => turnName(one(f, 'a')) === authors[0] && /^\d{4}/.test(one(f, 'd')))?.sub.find(([c]) => c === 'd')[1].slice(0, 4)) || '';
+    const translated = texts('h', '041').some((code) => code !== 'ger') || persons.some((p) => /\btrl\b|übersetz/i.test(p.roles))
+      || /übers|übertr|\baus (dem|d\.) |\b(dt|deutsch)\.? von/i.test(one(heading, 'c')) || '';
+    // Hier steht bei älteren Übersetzungen der Originaltitel: $t Män som hatar kvinnor $g dt.
+    const uniform = fields('700').find((f) => one(f, 't') && /^dt|^deutsch/i.test(one(f, 'g')));
+
     // Bei Netzpublikationen steht hier manchmal nur die Bibliothek, die sie aufbewahrt.
     const imprints = fields('264', '260').filter((f) => !/deutsche nationalbibliothek/i.test(one(f, 'b')));
     const imprint = imprints.find((f) => f.ind2 === '1') || imprints[0];
@@ -80,10 +88,10 @@ const Books = (() => {
       media, title, subtitle, isbns,
       author: authors[0], authors2: authors.slice(1).join(', '),
       narrator: narrators[0], narrators2: narrators.slice(1).join(', '),
-      originalTitle: one(fields('240')[0], 'a') || one(fields('765')[0], 't'),
-      publisher: one(imprint, 'b'), year: year(one(imprint, 'c')),
+      originalTitle: one(fields('240')[0], 'a') || one(fields('765')[0], 't') || one(uniform, 't'), born, translated,
+      publisher: one(imprint, 'b'), year: year(one(imprint, 'c')), estimated: /^\[/.test(one(imprint, 'c')) || '',
       edition: one(fields('250')[0], 'a'),
-      pages: media === 'book' ? Number(extent.match(/(\d+)\s*(?:Seiten|S\.|ungezählte)/)?.[1]) || '' : '',
+      pages: media !== 'audio' ? Number(extent.match(/(\d+)\s*(?:Seiten|S\.|ungezählte)/)?.[1]) || '' : '',
       runtime: media === 'audio' ? runtimeOf(extent) : '',
       language: Format.LANGUAGES[texts('a', '041')[0]] || '',
       genre: (topics.length ? topics : forms).slice(0, 2).join(', '),
@@ -105,10 +113,7 @@ const Books = (() => {
 
   // ---- Open Library
   async function openLibrary(isbn) {
-    const [books, works] = await Promise.all([
-      get(withParams(`${OL}/api/books`, { bibkeys: `ISBN:${isbn}`, format: 'json', jscmd: 'data' }), 'json'),
-      get(withParams(`${OL}/search.json`, { isbn, fields: 'first_publish_year', limit: 1 }), 'json').catch(() => null),
-    ]);
+    const books = await get(withParams(`${OL}/api/books`, { bibkeys: `ISBN:${isbn}`, format: 'json', jscmd: 'data' }), 'json', 8000);
     const book = books[`ISBN:${isbn}`];
     if (!book) return [];
     const authors = (book.authors || []).map((a) => a.name);
@@ -116,23 +121,22 @@ const Books = (() => {
       media: 'book', title: book.title, subtitle: book.subtitle, isbns: [isbn],
       author: authors[0], authors2: authors.slice(1).join(', '),
       publisher: book.publishers?.[0]?.name, year: year(book.publish_date), pages: book.number_of_pages,
-      workYear: String(works?.docs?.[0]?.first_publish_year || ''),
       covers: book.cover?.large ? [book.cover.large] : [], source: 'Open Library',
     })];
   }
 
   async function openLibrarySearch({ title, author }) {
-    const params = { limit: 12, fields: 'title,author_name,first_publish_year,editions,editions.title,editions.subtitle,editions.isbn,editions.cover_i,editions.publisher,editions.publish_date,editions.language' };
+    const params = { limit: 12, fields: 'title,author_name,editions,editions.title,editions.subtitle,editions.isbn,editions.cover_i,editions.publisher,editions.publish_date,editions.language' };
     if (title) params.title = title;
     if (author) params.author = author;
-    const found = await get(withParams(`${OL}/search.json`, params), 'json');
+    const found = await get(withParams(`${OL}/search.json`, params), 'json', 8000);
     return (found.docs || []).map((work) => {
       const book = work.editions?.docs?.[0] || {};
       const isbn = (book.isbn || []).map(Isbn.to13).find(Boolean);
       return tidy({
         media: 'book', title: book.title || work.title, subtitle: book.subtitle, isbns: isbn ? [isbn] : [],
         author: work.author_name?.[0], authors2: (work.author_name || []).slice(1, 4).join(', '),
-        publisher: book.publisher?.[0], year: year(book.publish_date?.[0]), workYear: String(work.first_publish_year || ''),
+        publisher: book.publisher?.[0], year: year(book.publish_date?.[0]),
         language: Format.LANGUAGES[book.language?.[0]] || '',
         covers: book.cover_i ? [`https://covers.openlibrary.org/b/id/${Number(book.cover_i)}-L.jpg`] : [], source: 'Open Library',
       });
@@ -158,8 +162,6 @@ const Books = (() => {
   function finish(draft) {
     const { isbns = [], ...rest } = draft;
     const isbn13 = rest.isbn13 || isbns[0] || '';
-    // Offenbar falsch: ein Werk kann nicht jünger sein als seine Ausgabe.
-    if (rest.workYear && rest.year && Number(rest.workYear) > Number(rest.year)) delete rest.workYear;
     return { ...rest, isbn13, isbn10: Isbn.to10(isbn13), covers: rest.covers || [] };
   }
   const merge = (first, ...others) => others.reduce((sum, d) => ({ ...d, ...sum, covers: [...(sum.covers || []), ...(d.covers || [])] }), first);
@@ -193,12 +195,18 @@ const Books = (() => {
 
   const quote = (text) => `"${String(text).replace(/["\\]/g, ' ').trim()}"`;
 
+  // Aus einem gedruckten Buch wird ein E-Book: Was nur zur gedruckten Ausgabe gehört, fällt weg.
+  function asEbook({ title, subtitle, author, authors2, originalTitle, language, genre, blurb, blurbUrl, source }) {
+    return finish({ media: 'ebook', title, subtitle, author, authors2, originalTitle, language, genre, blurb, blurbUrl, source });
+  }
+
   async function search({ title, author, narrator, media }, { googleKey } = {}) {
     const query = [title && `tit=${quote(title)}`, author && `per=${quote(author)}`, narrator && `per=${quote(narrator)}`].filter(Boolean).join(' and ');
     if (!query) throw new Error('Gib einen Titel oder einen Namen ein.');
     const sources = media === 'audio'
       ? [dnb(query, 100), dnb(`${query} and WOE=lesung`, 50)]
-      : [dnb(`${query} and mat=books`, 30), openLibrarySearch({ title, author })];
+      : media === 'ebook' ? [dnb(`${query} and mat=online`, 50)]
+        : [dnb(`${query} and mat=books`, 30), openLibrarySearch({ title, author })];
     if (googleKey && media === 'book') sources.push(google([title && `intitle:${quote(title)}`, author && `inauthor:${quote(author)}`].filter(Boolean).join(' '), googleKey));
     const { found, incomplete } = await ask(sources);
     const seen = new Set();
@@ -206,9 +214,78 @@ const Books = (() => {
       const key = d.isbn13 || [d.title, d.author, d.publisher, d.year, d.narrator].join('|');
       return !seen.has(key) && seen.add(key);
     });
-    // Zuerst Treffer mit dem gesuchten Titel, auf Deutsch, dann Englisch; sonst wie geliefert.
-    const rank = (d) => (title && !Format.plain(d.title).includes(Format.plain(title)) ? 4 : 0) + (d.language === 'Deutsch' ? 0 : d.language === 'Englisch' ? 1 : 2);
+    // Zuerst das Buch selbst, nicht Bücher darüber; dann Treffer mit dem gesuchten Titel, auf Deutsch, dann Englisch; sonst wie geliefert.
+    const rank = (d) => (title && sameTitle(d.title, title) && (!author || Format.plain(`${d.author} ${d.authors2}`).includes(surname(author))) ? -8 : 0) + (title && !Format.plain(d.title).includes(Format.plain(title)) ? 4 : 0) + (d.language === 'Deutsch' ? 0 : d.language === 'Englisch' ? 1 : 2);
     return { drafts: drafts.sort((a, b) => rank(a) - rank(b)).slice(0, 40), incomplete };
+  }
+
+  // ---- Jahr, in dem das Werk zum ersten Mal erschien (nicht die Ausgabe)
+  // Lieber kein Jahr als das eines anderen Werkes: Titel und Nachname müssen genau passen.
+  const surname = (name) => Format.plain(String(name || '').trim().split(' ').at(-1));
+  const sameTitle = (a, b) => { const x = Format.plain(a), y = Format.plain(b); return x === y || x.startsWith(`${y} oder `); };
+
+  // Wertet die ältesten Einträge der Nationalbibliothek aus. Sie sammelt alles, was seit 1913 in
+  // Deutschland erschien; bei deutschen Originalen ist der älteste Eintrag also die Erstausgabe.
+  function earliest(records, { title, author }) {
+    const fits = records.filter((d) => d.year && sameTitle(d.title, title) && surname(author)
+      && [d.author, ...(d.authors2 || '').split(', ')].some((name) => surname(name) === surname(author)) && (!d.language || d.language === 'Deutsch'));
+    if (!fits.length) return { translated: false, year: '' };
+    // Jahre in eckigen Klammern hat die Bibliothek geschätzt; ein sicheres kurz danach ist verlässlicher.
+    const low = (list) => Math.min(...list.map((d) => Number(d.year)));
+    const first = low(fits), certain = low(fits.filter((d) => !d.estimated));
+    return { born: fits.find((d) => d.born && surname(d.author) === surname(author))?.born, translated: fits.some((d) => d.translated), year: String(certain - first <= 2 ? certain : first), originalTitle: fits.find((d) => d.translated && d.originalTitle)?.originalTitle };
+  }
+
+  const WIKIDATA = 'https://www.wikidata.org/w/api.php';
+  const wikidata = (params) => get(withParams(WIKIDATA, { format: 'json', origin: '*', ...params }), 'json');
+
+  async function wikidataYear(title, author) {
+    const { search: hits = [] } = await wikidata({ action: 'wbsearchentities', type: 'item', language: 'de', limit: 10, search: title.normalize('NFC') });
+    if (!hits.length) return '';
+    const languages = 'de|en|mul';
+    const { entities = {} } = await wikidata({ action: 'wbgetentities', props: 'claims|labels|aliases', languages, ids: hits.map((h) => h.id).join('|') });
+    const values = (entity, property) => (entity.claims?.[property] || []).filter((c) => c.rank !== 'deprecated').map((c) => c.mainsnak?.datavalue?.value).filter(Boolean);
+    const names = (entity) => [...Object.values(entity.labels || {}), ...Object.values(entity.aliases || {}).flat()].map((l) => l.value);
+    // P50 Autor, P577 erschienen, P629 ist eine Ausgabe von, P57 Regie (Filme), P1476 Titel
+    const works = Object.values(entities).filter((e) => values(e, 'P50').length && values(e, 'P577').length && !values(e, 'P629').length && !values(e, 'P57').length
+      && [...names(e), ...values(e, 'P1476').map((t) => t.text)].some((name) => sameTitle(name, title)));
+    const ids = [...new Set(works.flatMap((w) => values(w, 'P50').map((a) => a.id)))].slice(0, 50);
+    if (!ids.length) return '';
+    const { entities: authors = {} } = await wikidata({ action: 'wbgetentities', props: 'labels|aliases', languages, ids: ids.join('|') });
+    const years = works.filter((w) => values(w, 'P50').some((a) => authors[a.id] && names(authors[a.id]).some((name) => surname(name) === surname(author))))
+      .flatMap((w) => values(w, 'P577')).filter((t) => t.precision >= 9 && t.time.startsWith('+')).map((t) => Number(t.time.slice(1, 5))).filter(Boolean);
+    return years.length ? String(Math.min(...years)) : '';
+  }
+
+  async function openLibraryYear(title, author) {
+    const found = await get(withParams(`${OL}/search.json`, { title, author, limit: 5, fields: 'title,author_name,first_publish_year' }), 'json', 8000);
+    const years = (found.docs || []).filter((w) => w.first_publish_year && sameTitle(w.title, title) && (w.author_name || []).some((name) => surname(name) === surname(author))).map((w) => w.first_publish_year);
+    return years.length ? String(Math.min(...years)) : '';
+  }
+
+  // Ergibt '' wenn nichts sicher passt. Wirft, wenn nichts gefunden wurde und eine Quelle ausfiel.
+  async function firstYear({ title, author, originalTitle, year: edition }) {
+    if (!title || !author) return '';
+    let failed = false;
+    const tryIt = async (run, fallback) => { try { return await run(); } catch { failed = true; return fallback; } };
+    const german = await tryIt(async () => earliest(await dnb(`tit=${quote(title)} and per=${quote(author)} and mat=books sortby jhr/sort.ascending`, 40), { title, author }), { year: '' });
+    // Ein Werk ist nie jünger als seine Ausgaben.
+    const limit = Math.min(...[edition, german.year].filter(Boolean).map(Number), new Date().getFullYear());
+    const ok = (y) => (y && Number(y) <= limit ? y : '');
+    // Vor 1950 ist die Sammlung lückenhaft: zuerst die anderen Quellen fragen. Wer vor 1890 geboren
+    // ist, kann schon vor ihrem Beginn veröffentlicht haben; dann zählt sie gar nicht.
+    const original = german.year && !german.translated;
+    if (original && Number(german.year) >= 1950 && !(german.born < 1890)) return ok(german.year);
+    const titles = [...new Set([title, originalTitle, german.originalTitle].filter(Boolean))];
+    for (const source of [wikidataYear, openLibraryYear]) {
+      for (const name of titles) {
+        const found = ok(await tryIt(() => source(name, author), ''));
+        if (found) return found;
+      }
+    }
+    if (original && german.born >= 1890) return ok(german.year);
+    if (failed) throw new Error('Die Quellen antworten gerade nicht.');
+    return '';
   }
 
   // ---- Cover: nur Bilder, die zu genau dieser ISBN oder Ausgabe gehören
@@ -234,16 +311,22 @@ const Books = (() => {
     return '';
   }
 
-  // ---- Links von Hörbuchanbietern
-  function fromLink(text) {
+  // ---- Links von Hörbuch- und E-Book-Anbietern
+  function fromLink(text, media = 'audio') {
     const link = Format.webUrl(text);
     if (!link) return null;
-    const { hostname, pathname } = new URL(link);
+    const { hostname, pathname, searchParams } = new URL(link);
+    if (media === 'ebook') {
+      const shops = { Kindle: /(^|\.)amazon\.(com|[a-z]{2}|com?\.[a-z]{2})$/, Tolino: /(^|\.)(my)?tolino\.(com|de)$/, Kobo: /(^|\.)kobo\.com$/, 'Google Play Books': /(^|\.)play\.google\.com$/, 'Apple Books': /(^|\.)books\.apple\.com$/ };
+      const shop = Object.keys(shops).find((name) => shops[name].test(hostname)) || 'Sonstige';
+      const code = pathname.match(/\/(B0[A-Z0-9]{8})(?=\/|$)/)?.[1] || searchParams.get('asin') || '';
+      return { link, provider: shop, asin: shop === 'Kindle' && /^B0[A-Z0-9]{8}$/.test(code) ? code : '' };
+    }
     const hosts = { Audible: /(^|\.)audible\.(com|[a-z]{2}|com?\.[a-z]{2})$/, Spotify: /(^|\.)spotify\.com$/, BookBeat: /(^|\.)bookbeat\.(com|[a-z]{2})$/, Storytel: /(^|\.)storytel\.com$/, 'Apple Books': /(^|\.)(books|itunes)\.apple\.com$/, 'Google Play Books': /(^|\.)play\.google\.com$/ };
     const provider = Object.keys(hosts).find((name) => hosts[name].test(hostname)) || 'Sonstige';
     const asin = provider === 'Audible' ? pathname.match(/\/(B0[A-Z0-9]{8}|\d{9}[\dX])(?=\/|$)/)?.[1] || '' : '';
     return { link, provider, asin };
   }
 
-  return { byIsbn, search, coverUrls, findCover, loads, fromLink, fromMarc, runtimeOf };
+  return { byIsbn, search, sameTitle, asEbook, firstYear, earliest, coverUrls, findCover, loads, fromLink, fromMarc, runtimeOf };
 })();

@@ -3,15 +3,19 @@
 'use strict';
 const Parts = (() => {
   const ownerTag = (item) => el('span', { className: `owner ${item.owner}`, textContent: Library.owners()[item.owner] || '' });
-  const mediaIcon = (item) => el('span', { className: 'media', title: Format.MEDIA[item.media] }, icon(item.media === 'audio' ? 'headphones' : 'books'));
+  const mediaIcons = { book: 'books', ebook: 'ebook', audio: 'headphones' };
+  const mediaIcon = (item) => el('span', { className: 'media', title: Format.MEDIA[item.media] }, icon(mediaIcons[item.media]));
   const statusText = (item) => Format.STATUS[item.media][Library.mine(item).status];
 
   function progressText(item) {
     const own = Library.mine(item), percent = Library.percent(item, own);
     if (percent == null) return '';
     if (item.media === 'audio') return `${percent} % · noch ${Format.duration((item.runtime || 0) * (1 - percent / 100))}`;
+    if (item.media === 'ebook') return `${percent} %`;
     return own.page && item.pages ? `Seite ${Format.number(own.page)} von ${Format.number(item.pages)} · ${percent} %` : `${percent} %`;
   }
+
+  const lentTag = (item) => { const loan = Library.loanOf(item); return loan && el('span', { className: 'badge warn', textContent: Library.isLate(loan) ? 'Überfällig' : 'Ausgeliehen' }); };
 
   // Ein Medium im Raster
   function card(item, { onpick, picked } = {}) {
@@ -22,7 +26,7 @@ const Parts = (() => {
       el('strong', { textContent: item.title }),
       el('span', { className: 'muted', textContent: item.author || 'Unbekannt' }),
       item.media === 'audio' && el('span', { className: 'muted small', textContent: [item.narrator, item.runtime && Format.duration(item.runtime)].filter(Boolean).join(' · ') }),
-      ownerTag(item),
+      el('span', { className: 'tags' }, ownerTag(item), lentTag(item)),
     ];
     if (onpick) return el('button', { type: 'button', className: 'card', 'aria-pressed': String(picked), onclick: onpick }, body);
     return el('a', { className: 'card', href: `#item/${item.id}` }, body);
@@ -32,8 +36,8 @@ const Parts = (() => {
   function row(item, { onpick, picked } = {}) {
     const body = [Cover.node(item), el('span', { className: 'row-text' },
       el('strong', { textContent: item.title }),
-      el('span', { className: 'muted', textContent: [item.author || 'Unbekannt', item.year].filter(Boolean).join(' · ') }),
-      el('span', { className: 'muted small', textContent: statusText(item) })), mediaIcon(item), ownerTag(item)];
+      el('span', { className: 'muted', textContent: [item.author || 'Unbekannt', item.workYear].filter(Boolean).join(' · ') }),
+      el('span', { className: 'muted small', textContent: statusText(item) }), lentTag(item)), mediaIcon(item), ownerTag(item)];
     if (onpick) return el('button', { type: 'button', className: 'line', 'aria-pressed': String(picked), onclick: onpick }, body);
     return el('a', { className: 'line', href: `#item/${item.id}` }, body);
   }
@@ -99,5 +103,5 @@ const Parts = (() => {
 
   const section = (title, ...children) => el('section', { className: 'section' }, title && el('h2', { textContent: title }), children);
 
-  return { ownerTag, mediaIcon, statusText, progressText, card, row, shelves, locations, newShelf, shelfPicker, editLocation, locationPicker, section };
+  return { ownerTag, lentTag, mediaIcon, mediaIcons, statusText, progressText, card, row, shelves, locations, newShelf, shelfPicker, editLocation, locationPicker, section };
 })();

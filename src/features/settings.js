@@ -19,6 +19,7 @@ const Settings = (() => {
     try {
       const r = await Store.restore(JSON.parse(await file.text()));
       App.refresh();
+      setTimeout(App.fillYears, 5000);
       toast(r.added + r.updated + r.removed ? `Zusammengeführt: ${r.added} neu, ${r.updated} aktualisiert, ${r.removed} gelöscht.` : 'Alle Medien dieser Datei waren schon auf dem neuesten Stand.');
     } catch (error) { toast(error instanceof SyntaxError ? 'Diese Datei ist beschädigt oder keine Sicherung.' : error.message); }
   }

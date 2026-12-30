@@ -1,5 +1,5 @@
 // Formular zum Anlegen und Bearbeiten eines Mediums.
-// Global: ItemForm. Benutzt: Store, Library, Parts, Cover, Books, Isbn, Format, dom.js, App
+// Global: ItemForm. Benutzt: Store, Library, Parts, Cover, Books, Years, Isbn, Add, Format, dom.js, App
 'use strict';
 const ItemForm = (() => {
   const TEXTS = ['title', 'subtitle', 'author', 'authors2', 'narrator', 'narrators2', 'originalTitle', 'workYear', 'year', 'edition', 'publisher', 'isbn13', 'isbn10',
@@ -8,7 +8,7 @@ const ItemForm = (() => {
   // Aus einem Entwurf der Buchsuche wird ein Medium mit genau den bekannten Feldern.
   function toItem(draft, extra = {}) {
     const from = { ...draft, ...extra };
-    const item = { id: from.id || Store.newId(), media: from.media === 'audio' ? 'audio' : 'book', owner: from.owner || Store.meta('owner', 'me'), createdAt: from.createdAt || Date.now(),
+    const item = { id: from.id || Store.newId(), media: Format.MEDIA[from.media] ? from.media : 'book', owner: from.owner || Store.meta('owner', 'me'), createdAt: from.createdAt || Date.now(),
       pages: Number(from.pages) || 0, runtime: Number(from.runtime) || 0, shelves: from.shelves || [] };
     for (const key of TEXTS) item[key] = String(from[key] ?? '').trim();
     return item;
@@ -22,15 +22,15 @@ const ItemForm = (() => {
     if (!same.length && !edition.length && !format.length) return null;
     const warn = same.length || edition.length;
     return el('div', { className: `notice ${warn ? 'warn' : ''}`, role: 'status' },
-      el('strong', { textContent: same.length ? 'Diese Ausgabe ist schon in der Bibliothek.' : edition.length ? 'Dieses Werk ist schon in einer anderen Ausgabe da.' : `Dieses Werk ist schon als ${item.media === 'audio' ? 'gedrucktes Buch' : 'Hörbuch'} da.` }),
-      el('ul', {}, line('Gleiche Ausgabe', same), line('Andere Ausgabe', edition), line(item.media === 'audio' ? 'Gedruckt' : 'Hörbuch', format)),
+      el('strong', { textContent: same.length ? 'Diese Ausgabe ist schon in der Bibliothek.' : edition.length ? 'Dieses Werk ist schon in einer anderen Ausgabe da.' : `Dieses Werk ist schon als ${[...new Set(format.map((i) => (i.media === 'book' ? 'gedrucktes Buch' : Format.MEDIA[i.media])))].join(' und ')} da.` }),
+      el('ul', {}, line('Gleiche Ausgabe', same), line('Andere Ausgabe', edition), Object.keys(Format.MEDIA).map((media) => line(Format.MEDIA[media], format.filter((i) => i.media === media)))),
       warn && el('span', { textContent: 'Beim Speichern wird ein weiteres Exemplar angelegt.' }));
   }
 
   // options: { item (vorhanden oder Entwurf), isNew, onsave(item, status), saveText }
   function build(source, { isNew, onsave, saveText = 'Speichern', withStatus = isNew }) {
     let item = toItem(source);
-    const audio = item.media === 'audio';
+    const audio = item.media === 'audio', printed = item.media === 'book';
     const controls = {};
     const text = (key, label, props = {}, className = '') => {
       const node = props.rows ? el('textarea', { value: item[key], ...props }) : input({ value: item[key] || '', maxLength: 300, ...props });
@@ -51,7 +51,7 @@ const ItemForm = (() => {
     const info = el('div');
 
     function read() {
-      const next = { ...item, owner: owner.value, shelves: shelves.value, location: audio ? '' : location.value };
+      const next = { ...item, owner: owner.value, shelves: shelves.value, location: printed ? location.value : '' };
       for (const [key, node] of Object.entries(controls)) next[key] = node.value.trim();
       next.pages = Math.max(0, parseInt(next.pages, 10) || 0);
       if (audio) next.runtime = Math.max(0, (parseInt(hours.value, 10) || 0) * 60 + (parseInt(minutes.value, 10) || 0));
@@ -69,20 +69,20 @@ const ItemForm = (() => {
       el('div', { className: 'field' }, el('span', { textContent: 'Wem gehört es?' }), owner),
       withStatus && field(audio ? 'Hörstatus' : 'Lesestatus', status),
       el('div', { className: 'field' }, el('span', { textContent: 'Regale' }), shelves),
-      !audio && el('div', { className: 'field' }, el('span', { textContent: 'Standort' }), location),
-      audio && [pick('provider', 'Anbieter', Format.PROVIDERS), text('link', 'Link zum Hörbuch', { type: 'url', placeholder: 'https://', maxLength: 1000 })],
+      printed && el('div', { className: 'field' }, el('span', { textContent: 'Standort' }), location),
+      !printed && [pick('provider', 'Anbieter', Format.PROVIDERS[item.media]), text('link', audio ? 'Link zum Hörbuch' : 'Link zum E-Book', { type: 'url', placeholder: 'https://', maxLength: 1000 })],
       el('details', { open: !isNew }, el('summary', { textContent: 'Angaben zur Ausgabe' }), el('div', { className: 'form-grid' },
         text('isbn13', 'ISBN-13', { inputMode: 'numeric', maxLength: 20 }), text('isbn10', 'ISBN-10', { maxLength: 15 }),
-        audio && [text('asin', 'ASIN', { maxLength: 20 }), text('otherId', 'Andere Nummer')],
-        text('publisher', audio ? 'Hörbuchverlag' : 'Verlag', { list: 'known-publishers' }), text('year', 'Erscheinungsjahr der Ausgabe', { ...digits, maxLength: 4 }),
+        !printed && [text('asin', 'ASIN', { maxLength: 20 }), text('otherId', 'Andere Nummer')],
+        text('publisher', audio ? 'Hörbuchverlag' : 'Verlag', { list: 'known-publishers' }), text('year', 'Diese Ausgabe erschienen (Jahr)', { ...digits, maxLength: 4 }),
         text('edition', 'Auflage'), !audio && text('pages', 'Seitenzahl', { ...digits, value: item.pages || '' }),
-        !audio && pick('binding', 'Ausgabeart', Format.BINDINGS),
+        printed && pick('binding', 'Ausgabeart', Format.BINDINGS),
         audio && [pick('abridged', 'Fassung', ['Ungekürzt', 'Gekürzt']), pick('audioKind', 'Art', ['Hörbuch', 'Hörspiel'])],
         text('language', 'Sprache', { list: 'known-languages' }), text('genre', 'Genre (mit Komma getrennt)', { list: 'known-genres' }),
-        text('originalTitle', 'Originaltitel'), text('workYear', 'Ersterscheinung des Werkes', { inputMode: 'numeric', maxLength: 5 }))),
+        text('originalTitle', 'Originaltitel'), text('workYear', 'Erstmals erschienen (Jahr)', { inputMode: 'numeric', maxLength: 5 }))),
       el('details', { open: Boolean(item.blurb) }, el('summary', { textContent: audio ? 'Beschreibung' : 'Klappentext' }), text('blurb', 'Text', { rows: 6, maxLength: 10000 })),
-      el('details', {}, el('summary', { textContent: 'Kauf und Zustand' }), el('div', { className: 'form-grid' },
-        text('purchaseDate', 'Gekauft am', { type: 'date' }), text('price', 'Kaufpreis in €', { inputMode: 'decimal', maxLength: 12 }), !audio && pick('condition', 'Buchzustand', Format.CONDITIONS))),
+      el('details', {}, el('summary', { textContent: printed ? 'Kauf und Zustand' : 'Kauf' }), el('div', { className: 'form-grid' },
+        text('purchaseDate', 'Gekauft am', { type: 'date' }), text('price', 'Kaufpreis in €', { inputMode: 'decimal', maxLength: 12 }), printed && pick('condition', 'Buchzustand', Format.CONDITIONS))),
       suggest('known-authors', Library.values(Library.authors)), suggest('known-narrators', Library.values(Library.narrators)),
       suggest('known-publishers', Library.values((i) => [i.publisher])), suggest('known-genres', [...Format.GENRES, ...Library.values((i) => Library.split(i.genre))]),
       suggest('known-languages', [...new Set(Object.values(Format.LANGUAGES))]),
@@ -91,7 +91,7 @@ const ItemForm = (() => {
     for (const key of ['title', 'author', 'isbn13', 'isbn10']) controls[key].addEventListener('change', () => { drawNotice(); drawCover(); });
     // Aus dem Link ergeben sich Anbieter und ASIN.
     controls.link?.addEventListener('change', () => {
-      const known = Books.fromLink(controls.link.value);
+      const known = Books.fromLink(controls.link.value, item.media);
       if (!known) return;
       if (!controls.provider.value && known.provider !== 'Sonstige') controls.provider.value = known.provider;
       if (!controls.asin.value) controls.asin.value = known.asin;
@@ -114,6 +114,10 @@ const ItemForm = (() => {
     drawNotice();
     // Nach dem Öffnen nachgetragenes Cover (Suche läuft im Hintergrund)
     form.offerCover = (url) => { if (!item.cover && url && form.isConnected) { item.cover = url; drawCover(); } };
+    // Ebenso das Jahr der Erstveröffentlichung; Eingetragenes bleibt.
+    let typed = false;
+    controls.workYear.addEventListener('input', () => { typed = true; });
+    form.offerYear = (year) => { if (!typed && !controls.workYear.value && form.isConnected) controls.workYear.value = year; };
     return form;
   }
 
@@ -126,6 +130,8 @@ const ItemForm = (() => {
     if (!old) await Store.setMeta('owner', item.owner);
     if (old?.cover && old.cover !== item.cover) await Store.dropCover(old.cover);
     Cover.keep(item.cover);
+    if (old?.workYear && !item.workYear) await Years.skip(item);
+    App.fillYears();
   }
 
   function view(id) {
@@ -144,7 +150,8 @@ const ItemForm = (() => {
       App.replace(`item/${item.id}`);
     } });
     if (!draft.cover) Books.findCover(draft).then((url) => node.offerCover(url));
-    return { title: draft.media === 'audio' ? 'Hörbuch hinzufügen' : 'Buch hinzufügen', back: `add/${draft.media}`, node };
+    if (!draft.workYear) Years.find(draft).then((year) => node.offerYear(year)).catch(() => {});
+    return { title: Add.TITLES[draft.media], back: `add/${draft.media}`, node };
   }
 
   return { build, store, toItem, notice, view, viewNew };

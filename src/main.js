@@ -4,9 +4,9 @@ const App = (() => {
   const VIEWS = {
     home: () => Home.view(), library: (a) => ShelfView.view(a), audio: (a) => ShelfView.view(a, { audio: true }), shelves: (a) => Shelves.view(a),
     item: (a) => Detail.view(a), edit: (a) => ItemForm.view(a), new: (a) => ItemForm.viewNew(a), add: (a) => Add.view(a),
-    scan: (a) => Scan.view(a), tray: () => Scan.viewTray(), settings: () => Settings.view(), duplicates: () => Settings.viewDuplicates(),
+    scan: (a) => Scan.view(a), tray: () => Scan.viewTray(), loans: () => Loans.view(), settings: () => Settings.view(), duplicates: () => Settings.viewDuplicates(),
   };
-  const TAB = { home: 'home', library: 'library', item: 'library', edit: 'library', audio: 'audio', shelves: 'shelves', add: 'add', new: 'add', scan: 'add', tray: 'add' };
+  const TAB = { home: 'home', loans: 'home', library: 'library', item: 'library', edit: 'library', audio: 'audio', shelves: 'shelves', add: 'add', new: 'add', scan: 'add', tray: 'add' };
   const app = { draft: null, fresh: true };
   let current = null, depth = 0;
   const scrolls = {};
@@ -54,6 +54,12 @@ const App = (() => {
     app.fresh = true;
   });
 
+  // Fehlende Jahre der Erstveröffentlichung im Hintergrund nachtragen
+  app.fillYears = async () => {
+    const count = await Years.fill().catch(() => 0);
+    if (count) toast(`Jahr der Erstveröffentlichung bei ${Format.count(count, 'Medium', 'Medien')} ergänzt.`);
+  };
+
   async function start() {
     for (const link of document.querySelectorAll('#nav a')) link.prepend(icon(link.dataset.icon));
     try { await Store.open(); } catch (error) {
@@ -63,6 +69,7 @@ const App = (() => {
     history.scrollRestoration = 'manual';
     if (history.state?.depth === undefined) history.replaceState({ depth: 0 }, ''); else depth = history.state.depth;
     render(false);
+    setTimeout(app.fillYears, 3000);
     // Bittet den Browser, die Bibliothek nicht von selbst aufzuräumen.
     navigator.storage?.persist?.().catch(() => {});
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});

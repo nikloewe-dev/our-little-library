@@ -20,10 +20,18 @@ const Library = (() => {
   // null, wenn nichts eingetragen ist
   function percent(item, own = mine(item)) {
     if (own.status === 'done') return 100;
+    if (item.media === 'ebook') return Number(own.percent) ? Math.min(100, Number(own.percent)) : null;
     const [done, total] = item.media === 'audio' ? [own.minutes, item.runtime] : [own.page, item.pages];
     if (!Number(done) || !Number(total)) return null;
     return Math.min(100, Math.round(done / total * 100));
   }
+
+  // ---- Ausleihe (nur gedruckte Bücher); neueste zuerst, ohne Einträge zu gelöschten Büchern
+  const loans = () => Store.all('loans').filter((l) => Store.get('items', l.itemId)).sort((a, b) => String(b.returned || b.since).localeCompare(String(a.returned || a.since)));
+  const loanOf = (item) => (item.media === 'book' && Store.all('loans').find((l) => l.itemId === item.id && !l.returned)) || null;
+  const isLate = (loan) => Boolean(!loan.returned && loan.due && loan.due < Format.today());
+  const borrowers = () => [...new Set(Store.all('loans').map((l) => l.to))].sort(compare);
+  const lentAs = { out: (i) => loanOf(i), in: (i) => i.media === 'book' && !loanOf(i), late: (i) => { const l = loanOf(i); return l && isLate(l); } };
 
   // ---- Besitzer
   const names = () => ({ me: '', mother: '', ...Store.get('settings', 'names') });
@@ -63,8 +71,8 @@ const Library = (() => {
 
   function passes(item, f) {
     const own = mine(item);
-    const year = Number(item.year) || 0;
-    return (!f.media || item.media === f.media)
+    const year = Number(item.year) || 0, first = Number(item.workYear) || 0;
+    return (!f.media || item.media === f.media || (f.media === 'reading' && item.media !== 'audio')) // zum Lesen: gedruckt oder E-Book
       && (!f.owner || item.owner === f.owner)
       && (!f.status || own.status === f.status)
       && (!f.genre || split(item.genre).includes(f.genre))
@@ -73,18 +81,21 @@ const Library = (() => {
       && (!f.publisher || item.publisher === f.publisher)
       && (!f.yearFrom || year >= Number(f.yearFrom))
       && (!f.yearTo || (year > 0 && year <= Number(f.yearTo)))
+      && (!f.workFrom || (first !== 0 && first >= Number(f.workFrom)))
+      && (!f.workTo || (first !== 0 && first <= Number(f.workTo)))
       && (!f.rating || (own.rating || 0) >= Number(f.rating))
       && (!f.language || item.language === f.language)
       && (!f.condition || item.condition === f.condition)
       && (!f.provider || item.provider === f.provider)
       && (!f.shelf || (item.shelves || []).includes(f.shelf))
       && (!f.location || item.location === f.location)
+      && (!f.lent || Boolean(lentAs[f.lent]?.(item)))
       && (!f.text || matches(item, f.text));
   }
 
   const SORTS = {
     added: 'Zuletzt hinzugefügt', edited: 'Zuletzt bearbeitet', az: 'Titel A–Z', za: 'Titel Z–A', author: 'Autor',
-    workYear: 'Erscheinungsjahr (Werk)', year: 'Erscheinungsjahr (Ausgabe)', rating: 'Bewertung', runtime: 'Hörbuchlaufzeit',
+    workYear: 'Erstveröffentlichung', year: 'Jahr der Ausgabe', rating: 'Bewertung', runtime: 'Hörbuchlaufzeit',
   };
   const compare = new Intl.Collator('de', { numeric: true, sensitivity: 'base' }).compare;
   const surname = (name) => String(name || '').trim().split(' ').at(-1);
@@ -95,7 +106,7 @@ const Library = (() => {
     added: down((i) => i.createdAt), edited: down(touched), az: byTitle, za: (a, b) => byTitle(b, a),
     // Ohne Autor ans Ende
     author: (a, b) => !a.author - !b.author || compare(surname(a.author), surname(b.author)) || byTitle(a, b),
-    workYear: down((i) => i.workYear || i.year), year: down((i) => i.year), rating: down((i) => mine(i).rating), runtime: down((i) => i.runtime),
+    workYear: down((i) => i.workYear), year: down((i) => i.year), rating: down((i) => mine(i).rating), runtime: down((i) => i.runtime),
   };
   const list = (filter = {}, sort = 'added') => Store.all('items').filter((i) => passes(i, filter)).sort(ORDER[sort] || ORDER.added);
 
@@ -111,6 +122,8 @@ const Library = (() => {
 
   function sameEdition(a, b) {
     if (a.media !== b.media) return false;
+    if (a.asin && a.asin === b.asin) return true;
+    if (a.media === 'ebook' && a.provider && b.provider && a.provider !== b.provider) return false;
     const x = isbnOf(a), y = isbnOf(b);
     if (x || y) return x === y;
     return sameWork(a, b) && plain(a.publisher) === plain(b.publisher) && String(a.year || '') === String(b.year || '')
@@ -155,12 +168,13 @@ const Library = (() => {
   function counts() {
     const items = Store.all('items');
     const n = (test) => items.filter(test).length;
-    const book = (i) => i.media === 'book';
+    const heard = (i) => i.media === 'audio';
     return {
-      all: items.length, books: n(book), audio: n((i) => !book(i)),
+      all: items.length, books: n((i) => i.media === 'book'), ebooks: n((i) => i.media === 'ebook'), audio: n(heard),
       me: n((i) => i.owner === 'me'), mother: n((i) => i.owner === 'mother'), shared: n((i) => i.owner === 'shared'),
-      read: n((i) => book(i) && mine(i).status === 'done'), unread: n((i) => book(i) && unread(mine(i))),
-      heard: n((i) => !book(i) && mine(i).status === 'done'),
+      read: n((i) => !heard(i) && mine(i).status === 'done'), unread: n((i) => !heard(i) && unread(mine(i))),
+      heard: n((i) => heard(i) && mine(i).status === 'done'),
+      lent: n(loanOf), late: n(lentAs.late),
     };
   }
 
@@ -174,10 +188,11 @@ const Library = (() => {
   async function remove(items) {
     const own = items.map((i) => Store.get('personal', personalId(i.id))).filter(Boolean);
     const gone = (rows) => rows.map(({ id }) => ({ id, deleted: true }));
-    await Store.save({ items: gone(items), personal: gone(own) });
-    return () => Store.save({ items, personal: own }); // rückgängig machen
+    const lent = Store.all('loans').filter((l) => items.some((i) => i.id === l.itemId));
+    await Store.save({ items: gone(items), personal: gone(own), loans: gone(lent) });
+    return () => Store.save({ items, personal: own, loans: lent }); // rückgängig machen
   }
 
-  return { mine, saveMine, withStatus, percent, owners, names, collection, split, authors, narrators, shelvesOf, locationName, locationOf,
+  return { loans, loanOf, isLate, borrowers, mine, saveMine, withStatus, percent, owners, names, collection, split, authors, narrators, shelvesOf, locationName, locationOf,
     SORTS, list, values, related, duplicates, linkWorks, unlink, counts, suggestion, remove, workKey };
 })();

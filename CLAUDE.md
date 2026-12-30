@@ -15,7 +15,7 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
     src/core/             isbn.js, format.js (Listen, Zahlen, Daten), dom.js (Bausteine, Icons)
     src/data/store.js     IndexedDB, Sicherung, Zusammenführen
     src/data/library.js   Regeln: Suche, Filter, Duplikate, Fortschritt (kein Bildschirm-Code)
-    src/services/         books.js (Buchdaten), barcode.js (EAN-13 aus Bildern)
+    src/services/         books.js (Buchdaten), years.js (Erstveröffentlichung nachtragen), barcode.js (EAN-13 aus Bildern)
     src/features/         eine Datei je Bildschirm; parts.js und cover.js sind gemeinsame Teile
     src/main.js           Start, Navigation, App.go(), App.refresh()
 
@@ -26,23 +26,29 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
 - Eine Ansicht gibt `{ title, node, back?, action?, ready?, leave? }` zurück.
 
 ## Daten
-- `items`: Medien. `media` ist `book` oder `audio`, `owner` ist `me`, `mother` oder `shared`,
+- `items`: Medien. `media` ist `book`, `ebook` oder `audio`, `owner` ist `me`, `mother` oder `shared`,
   `shelves` eine Liste von Kennungen, `cover` eine Webadresse oder der Schlüssel eines eigenen Bildes,
-  `runtime` in Minuten, `workId` verbindet von Hand verknüpfte Ausgaben.
-- `personal`: Status, Fortschritt, Bewertung, Notizen, Zitate. Schlüssel `person:medium`. Es gibt
+  `year` das Jahr der Ausgabe, `workYear` das der Erstveröffentlichung, `runtime` in Minuten, `workId` verbindet von Hand verknüpfte Ausgaben.
+- `personal`: Status, Fortschritt (`page`, `minutes` oder beim E-Book `percent`), Bewertung, Notizen, Zitate. Schlüssel `person:medium`. Es gibt
   vorerst nur die Person `me`; eine zweite braucht nur eine zweite Kennung.
+- `loans`: Ausleihen gedruckter Bücher: `itemId`, `to`, `since`, `due`, `returned` (leer, solange
+  verliehen), `notes`. Zurückgegebene bleiben als Historie stehen.
 - `shelves`, `locations`, `settings` (Namen); `covers` (Bilder); `meta` (nur dieses Gerät: Ansicht,
-  Google-Schlüssel, Scan-Liste; nie in der Sicherung).
+  Google-Schlüssel, Scan-Liste, vergebliche Jahressuchen; nie in der Sicherung).
+- Sicherung: Version 2 seit E-Books und Ausleihe; Version 1 wird weiter gelesen.
 
 ## Regeln
 1. Gelöschtes bleibt als `deleted: true` stehen, sonst bringt eine alte Sicherung es zurück.
-2. Änderungen immer über `Store.save()` (setzt den Zeitstempel für das Zusammenführen).
+2. Änderungen immer über `Store.save()` (setzt den Zeitstempel für das Zusammenführen). Automatisch
+   Ergänztes mit `keepTime`, damit es keine echte Änderung eines anderen Geräts verdrängt.
 3. Datenbank nur mit neuer Versionsnummer ändern; vorhandene Daten müssen erhalten bleiben.
 4. Nur Cover zur genauen Ausgabe übernehmen. Die Cover der Nationalbibliothek (portal.dnb.de) sind
    gegen automatische Abrufe geschützt: nicht benutzen und nicht umgehen.
-5. Keine kostenpflichtigen Dienste ohne Zustimmung. Google Books nur mit eigenem Schlüssel.
+5. `workYear` nie raten und nie überschreiben: `Books.firstYear()` verlangt gleichen Titel und Nachnamen.
+   Wikidata sperrt bei vielen gleichzeitigen Anfragen, deshalb immer über `Years` (eine nach der anderen).
+6. Keine kostenpflichtigen Dienste ohne Zustimmung. Google Books nur mit eigenem Schlüssel.
 
 ## Stand (Dezember 2026)
-Stufe 1 ist gebaut. Stufe 2 fehlt noch: Ausleihe, Wunschliste, Empfehlungen an die andere Person,
+Stufe 1 ist gebaut, dazu E-Books, Jahr der Erstveröffentlichung und Ausleihe. Stufe 2 fehlt noch: Wunschliste, Empfehlungen an die andere Person,
 Statistiken. Später: zweites Profil, Sync mit Anmeldung.
 Noch nicht geprüft: Scannen mit einer echten Kamera und die Installation auf einem Handy.

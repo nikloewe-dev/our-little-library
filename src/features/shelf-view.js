@@ -7,13 +7,13 @@ const ShelfView = (() => {
   const fresh = () => ({ filter: {}, text: '', tab: '', limit: 120 });
 
   const AUDIO_TABS = () => ({ '': 'Alle', me: 'Meine', mother: Library.owners().mother, shared: 'Gemeinsam', new: 'Noch nicht gehört', now: 'Gerade am Hören', done: 'Fertig gehört' });
-  const TABS = () => ({ '': 'Alle Medien', book: 'Gedruckte Bücher', audio: 'Hörbücher', me: 'Meine Sammlung', mother: Library.collection('mother', 'Medien'), shared: 'Gemeinsame Sammlung', read: 'Gelesen', unread: 'Ungelesen' });
+  const TABS = () => ({ '': 'Alle Medien', book: 'Gedruckte Bücher', ebook: 'E-Books', audio: 'Hörbücher', me: 'Meine Sammlung', mother: Library.collection('mother', 'Medien'), shared: 'Gemeinsame Sammlung', read: 'Gelesen', unread: 'Ungelesen' });
 
   function tabFilter(tab, audio) {
     if (['me', 'mother', 'shared'].includes(tab)) return { owner: tab };
-    if (['book', 'audio'].includes(tab)) return { media: tab };
-    if (tab === 'read') return { media: 'book', status: 'done' };
-    if (tab === 'unread') return { media: 'book', unread: true };
+    if (Format.MEDIA[tab]) return { media: tab };
+    if (tab === 'read') return { media: 'reading', status: 'done' };
+    if (tab === 'unread') return { media: 'reading', unread: true };
     return audio && tab ? { status: tab } : {};
   }
 
@@ -26,7 +26,8 @@ const ShelfView = (() => {
       node.onchange = () => { f[key] = node.value; };
       return field(label, node);
     };
-    const yearBox = (key, label) => { const node = input({ inputMode: 'numeric', maxLength: 4, value: f[key] || '' }); node.oninput = () => { f[key] = node.value.trim(); }; return field(label, node); };
+    const yearBox = (key, label) => { const node = input({ inputMode: 'numeric', maxLength: 4, value: f[key] || '', 'aria-label': label }); node.oninput = () => { f[key] = node.value.trim(); }; return node; };
+    const years = (label, from, to) => el('div', { className: 'field' }, el('span', { textContent: label }), el('div', { className: 'row unit' }, 'von', yearBox(from, `${label} von`), 'bis', yearBox(to, `${label} bis`)));
     const status = Object.fromEntries(Object.entries(Format.STATUS.book).map(([k, v]) => [k, `${v} / ${Format.STATUS.audio[k]}`]));
     const pick = (key) => pairs(Library.values((i) => [i[key]]));
     const close = sheet('Filter', [
@@ -36,19 +37,21 @@ const ShelfView = (() => {
         box('genre', 'Genre', pairs(Library.values((i) => Library.split(i.genre)))),
         box('author', 'Autor', pairs(Library.values(Library.authors))), box('narrator', 'Sprecher', pairs(Library.values(Library.narrators))),
         box('publisher', 'Verlag', pick('publisher')), box('language', 'Sprache', pick('language')),
-        yearBox('yearFrom', 'Erschienen ab'), yearBox('yearTo', 'Erschienen bis'),
+        years('Erstmals erschienen', 'workFrom', 'workTo'), years('Diese Ausgabe erschienen', 'yearFrom', 'yearTo'),
         box('rating', 'Bewertung', { 1: 'ab 1 Stern', 2: 'ab 2 Sternen', 3: 'ab 3 Sternen', 4: 'ab 4 Sternen', 5: '5 Sterne' }),
-        !audio && box('condition', 'Buchzustand', pick('condition')), box('provider', 'Hörbuchanbieter', pick('provider')),
+        !audio && box('lent', 'Ausleihe', LENT), !audio && box('condition', 'Buchzustand', pick('condition')), box('provider', 'Anbieter', pick('provider')),
         box('shelf', 'Regal', Object.fromEntries(Parts.shelves().map((s) => [s.id, s.name]))),
         !audio && box('location', 'Standort', Object.fromEntries(Parts.locations().map((l) => [l.id, Library.locationName(l)])))),
       el('div', { className: 'row end' }, button('Zurücksetzen', () => { state.filter = {}; close(); changed(); }),
         button('Anwenden', () => { state.filter = Object.fromEntries(Object.entries(f).filter(([, v]) => v)); close(); changed(); }, { kind: 'primary' }))]);
   }
 
+  const LENT = { in: 'Verfügbar', out: 'Ausgeliehen', late: 'Überfällig' };
   function filterLabel(key, value) {
     const names = {
-      owner: () => Library.owners()[value], media: () => Format.MEDIA[value], status: () => Format.STATUS.book[value], shelf: () => Store.get('shelves', value)?.name,
-      location: () => Library.locationName(Store.get('locations', value)), rating: () => `ab ${value} ★`, yearFrom: () => `ab ${value}`, yearTo: () => `bis ${value}`,
+      owner: () => Library.owners()[value], media: () => Format.MEDIA[value], lent: () => LENT[value], status: () => Format.STATUS.book[value], shelf: () => Store.get('shelves', value)?.name,
+      location: () => Library.locationName(Store.get('locations', value)), rating: () => `ab ${value} ★`, workFrom: () => `Erstmals ab ${value}`, workTo: () => `Erstmals bis ${value}`,
+      yearFrom: () => `Ausgabe ab ${value}`, yearTo: () => `Ausgabe bis ${value}`,
     };
     return (names[key] ? names[key]() : value) || '?';
   }

@@ -2,8 +2,8 @@
 // Global: Store. Benutzt kein anderes Modul. Aufbau der Daten: siehe CLAUDE.md
 'use strict';
 const Store = (() => {
-  const TABLES = ['items', 'personal', 'shelves', 'locations', 'settings', 'covers', 'meta'];
-  const SHARED = ['items', 'personal', 'shelves', 'locations', 'settings']; // in der Sicherung
+  const TABLES = ['items', 'personal', 'loans', 'shelves', 'locations', 'settings', 'covers', 'meta'];
+  const SHARED = ['items', 'personal', 'loans', 'shelves', 'locations', 'settings']; // in der Sicherung
   const FORMAT = 'our-little-library';
   const data = Object.fromEntries(TABLES.map((t) => [t, new Map()]));
   let coverKeys = new Set();
@@ -16,7 +16,8 @@ const Store = (() => {
   });
 
   async function open(name = 'our-little-library') {
-    const req = indexedDB.open(name, 1);
+    // Version 2: Tabelle für die Ausleihe. Fehlende Tabellen kommen dazu, vorhandene bleiben unberührt.
+    const req = indexedDB.open(name, 2);
     req.onupgradeneeded = () => {
       for (const t of TABLES) if (!req.result.objectStoreNames.contains(t)) req.result.createObjectStore(t, { keyPath: 'id' });
     };
@@ -50,7 +51,9 @@ const Store = (() => {
   }
 
   // Eine Änderung des Benutzers: bekommt einen neuen Zeitstempel.
-  function save(changes) {
+  // keepTime: nur für automatisch Ergänztes, das beim Zusammenführen nicht als neuer gelten soll.
+  function save(changes, { keepTime = false } = {}) {
+    if (keepTime) return write(changes);
     const now = Date.now();
     const stamped = {};
     for (const [t, rows] of Object.entries(changes)) {
@@ -77,7 +80,7 @@ const Store = (() => {
   }
 
   async function backup() {
-    const file = { app: FORMAT, version: 1, createdAt: new Date().toISOString() };
+    const file = { app: FORMAT, version: 2, createdAt: new Date().toISOString() };
     for (const t of SHARED) file[t] = [...data[t].values()];
     const own = [...new Set(all('items').map((i) => i.cover).filter((c) => c && !/^https?:/.test(c) && coverKeys.has(c)))];
     file.covers = [];
@@ -90,7 +93,8 @@ const Store = (() => {
   // Führt eine Sicherung mit den Daten dieses Geräts zusammen: Bei jedem Eintrag gilt die neuere Fassung.
   async function restore(file) {
     if (file?.app !== FORMAT || !Array.isArray(file.items)) throw new Error('Das ist keine Sicherungsdatei dieser App.');
-    if (file.version > 1) throw new Error('Diese Datei stammt aus einer neueren Version. Bitte zuerst die App aktualisieren.');
+    // Version 2 kennt E-Books und Ausleihen. Die Daten sind sonst gleich, ältere Dateien passen unverändert.
+    if (file.version > 2) throw new Error('Diese Datei stammt aus einer neueren Version. Bitte zuerst die App aktualisieren.');
     const result = { added: 0, updated: 0, removed: 0 };
     const changes = {};
     // Eine falsch gehende Uhr darf einen Eintrag nicht für immer zum neuesten machen.

@@ -7,10 +7,14 @@ const Format = (() => {
     book: { new: 'Ungelesen', now: 'Gerade am Lesen', done: 'Gelesen', stopped: 'Abgebrochen', want: 'Möchte ich lesen' },
     audio: { new: 'Noch nicht gehört', now: 'Gerade am Hören', done: 'Fertig gehört', stopped: 'Abgebrochen', want: 'Möchte ich hören' },
   };
-  const MEDIA = { book: 'Gedrucktes Buch', audio: 'Hörbuch' };
+  STATUS.ebook = STATUS.book;
+  const MEDIA = { book: 'Gedrucktes Buch', ebook: 'E-Book', audio: 'Hörbuch' };
   const BINDINGS = ['Hardcover', 'Taschenbuch', 'Broschiert', 'Leinen', 'Schuber', 'Sonstige'];
   const CONDITIONS = ['Neu', 'Sehr gut', 'Gut', 'Gebraucht', 'Beschädigt'];
-  const PROVIDERS = ['Audible', 'Spotify', 'BookBeat', 'Storytel', 'Apple Books', 'Google Play Books', 'Eigene Audiodateien', 'Sonstige'];
+  const PROVIDERS = {
+    audio: ['Audible', 'Spotify', 'BookBeat', 'Storytel', 'Apple Books', 'Google Play Books', 'Eigene Audiodateien', 'Sonstige'],
+    ebook: ['Kindle', 'Tolino', 'Kobo', 'Apple Books', 'Google Play Books', 'Eigene Dateien', 'Sonstige'],
+  };
   const GENRES = ['Roman', 'Krimi', 'Thriller', 'Fantasy', 'Science-Fiction', 'Klassiker', 'Sachbuch', 'Biografie', 'Kochbuch', 'Kinderbuch', 'Jugendbuch', 'Historischer Roman', 'Liebesroman', 'Ratgeber', 'Lyrik'];
   const LANGUAGES = { ger: 'Deutsch', deu: 'Deutsch', de: 'Deutsch', eng: 'Englisch', en: 'Englisch', fre: 'Französisch', fra: 'Französisch', fr: 'Französisch', spa: 'Spanisch', es: 'Spanisch', ita: 'Italienisch', it: 'Italienisch', dut: 'Niederländisch', nld: 'Niederländisch', nl: 'Niederländisch', swe: 'Schwedisch', nor: 'Norwegisch', dan: 'Dänisch', fin: 'Finnisch', pol: 'Polnisch', rus: 'Russisch', jpn: 'Japanisch', por: 'Portugiesisch', tur: 'Türkisch', lat: 'Latein' };
 

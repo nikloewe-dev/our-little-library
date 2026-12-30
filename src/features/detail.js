@@ -1,4 +1,4 @@
-// Detailseite eines Mediums. Global: Detail. Benutzt: Store, Library, Parts, Cover, Format, dom.js, App
+// Detailseite eines Mediums. Global: Detail. Benutzt: Store, Library, Parts, Cover, Loans, Format, dom.js, App
 'use strict';
 const Detail = (() => {
   // Änderungen nacheinander speichern, damit schnelle Eingaben sich nicht überholen.
@@ -15,7 +15,7 @@ const Detail = (() => {
   };
 
   function progress(item) {
-    const own = Library.mine(item), audio = item.media === 'audio';
+    const own = Library.mine(item), audio = item.media === 'audio', ebook = item.media === 'ebook';
     const show = el('div');
     const draw = () => {
       const now = Store.get('items', item.id);
@@ -28,6 +28,10 @@ const Detail = (() => {
       const hours = number(own.minutes && Math.floor(own.minutes / 60), 'Gehörte Stunden'), minutes = number(own.minutes && own.minutes % 60, 'Gehörte Minuten');
       hours.onchange = minutes.onchange = () => save({ minutes: (parseInt(hours.value, 10) || 0) * 60 + (parseInt(minutes.value, 10) || 0) }, item.runtime, 'minutes');
       fields = el('div', { className: 'row unit' }, 'Gehört:', hours, 'Std.', minutes, 'Min.', item.runtime > 0 && `von ${Format.duration(item.runtime)}`);
+    } else if (ebook) {
+      const read = number(own.percent, 'Gelesen in Prozent');
+      read.onchange = () => save({ percent: parseInt(read.value, 10) || 0 }, 100, 'percent');
+      fields = el('div', { className: 'row unit' }, 'Gelesen:', read, '%');
     } else {
       const page = number(own.page, 'Aktuelle Seite');
       page.onchange = () => save({ page: parseInt(page.value, 10) || 0 }, item.pages, 'page');
@@ -39,7 +43,7 @@ const Detail = (() => {
       App.refresh();
     }
     draw();
-    return el('div', { className: 'progress' }, fields, show, !(audio ? item.runtime : item.pages) && el('p', { className: 'muted small', textContent: audio ? 'Trage unter „Bearbeiten“ die Gesamtlaufzeit ein, dann rechnet die App den Fortschritt aus.' : 'Trage unter „Bearbeiten“ die Seitenzahl ein, dann rechnet die App den Fortschritt aus.' }));
+    return el('div', { className: 'progress' }, fields, show, !ebook && !(audio ? item.runtime : item.pages) && el('p', { className: 'muted small', textContent: audio ? 'Trage unter „Bearbeiten“ die Gesamtlaufzeit ein, dann rechnet die App den Fortschritt aus.' : 'Trage unter „Bearbeiten“ die Seitenzahl ein, dann rechnet die App den Fortschritt aus.' }));
   }
 
   function quotes(item) {
@@ -52,12 +56,12 @@ const Detail = (() => {
         if (!text.value.trim()) return toast('Das Zitat ist noch leer.');
         const next = { id: quote.id || Store.newId(), text: text.value.trim(), where: where.value.trim(), comment: comment.value.trim() };
         set((all) => (quote.id ? all.map((q) => (q.id === quote.id ? next : q)) : [...all, next]));
-      } }, field('Zitat', text), field(item.media === 'audio' ? 'Zeitstempel' : 'Seite', where), field('Dein Kommentar', comment),
+      } }, field('Zitat', text), field({ audio: 'Zeitstempel', ebook: 'Stelle' }[item.media] || 'Seite', where), field('Dein Kommentar', comment),
       el('div', { className: 'row end' }, quote.id && button('Löschen', () => set((all) => all.filter((q) => q.id !== quote.id)), { kind: 'danger' }), el('button', { className: 'button primary', textContent: 'Speichern' })));
       const close = sheet('Lieblingszitat', form);
     };
     return Parts.section('Lieblingszitate', list.map((q) => el('button', { type: 'button', className: 'quote', onclick: () => edit(q) }, el('q', { textContent: q.text }),
-      q.where && el('span', { className: 'muted small', textContent: item.media === 'audio' ? q.where : `Seite ${q.where}` }), q.comment && el('span', { className: 'muted', textContent: q.comment }))),
+      q.where && el('span', { className: 'muted small', textContent: item.media !== 'book' ? q.where : `Seite ${q.where}` }), q.comment && el('span', { className: 'muted', textContent: q.comment }))),
     button('Zitat hinzufügen', () => edit(), { icon: 'quote', kind: 'quiet' }));
   }
 
@@ -88,8 +92,9 @@ const Detail = (() => {
     notes.onblur = () => { if (timer) saveNotes(); };
 
     const facts = [
+      ['Erstmals erschienen', item.workYear || 'Noch nicht bekannt'], ['Diese Ausgabe erschienen', item.year],
       ['Originaltitel', item.originalTitle], ['Weitere Autoren', item.authors2], ['Sprecher', Library.narrators(item).join(', ')], ['Laufzeit', item.runtime && Format.duration(item.runtime)],
-      ['Fassung', [item.audioKind, item.abridged].filter(Boolean).join(', ')], ['Anbieter', item.provider], [audio ? 'Hörbuchverlag' : 'Verlag', item.publisher], ['Erschienen', item.year], ['Ersterscheinung', item.workYear], ['Auflage', item.edition],
+      ['Fassung', [item.audioKind, item.abridged].filter(Boolean).join(', ')], ['Anbieter', item.provider], [audio ? 'Hörbuchverlag' : 'Verlag', item.publisher], ['Auflage', item.edition],
       ['Seiten', item.pages && Format.number(item.pages)], ['Ausgabeart', item.binding], ['Sprache', item.language], ['Genre', item.genre], ['ISBN-13', item.isbn13], ['ISBN-10', item.isbn10], ['ASIN', item.asin], ['Andere Nummer', item.otherId],
       ['Zustand', item.condition], ['Gekauft am', Format.date(item.purchaseDate)], ['Kaufpreis', item.price && `${item.price} €`], ['Hinzugefügt am', Format.date(item.createdAt)], ['Zuletzt bearbeitet am', Format.date(Math.max(item.updatedAt, own.updatedAt || 0))],
     ].filter(([, value]) => value);
@@ -106,13 +111,15 @@ const Detail = (() => {
         el('h1', { textContent: item.title }), item.subtitle && el('p', { className: 'subtitle', textContent: item.subtitle }),
         el('p', { className: 'by', textContent: Library.authors(item).join(', ') || 'Autor unbekannt' }),
         audio && item.narrator && el('p', { className: 'muted', textContent: `Gelesen von ${item.narrator}` }),
-        el('div', { className: 'row' }, Parts.ownerTag(item), el('span', { className: 'badge' }, icon(audio ? 'headphones' : 'books'), Format.MEDIA[item.media])),
+        el('p', { className: 'muted', textContent: [item.workYear && `Erstmals erschienen ${item.workYear}`, item.year && `diese Ausgabe ${item.year}`].filter(Boolean).join(' · ') }),
+        el('div', { className: 'row' }, Parts.ownerTag(item), el('span', { className: 'badge' }, icon(Parts.mediaIcons[item.media]), Format.MEDIA[item.media]), Parts.lentTag(item)),
         link && el('a', { className: 'button primary', href: link, target: '_blank', rel: 'noopener noreferrer' }, icon('open'), 'Beim Anbieter öffnen'))),
       Parts.section(audio ? 'Hörstatus' : 'Lesestatus', status, progress(item), el('div', { className: 'form-grid' }, day('started', audio ? 'Begonnen am' : 'Lesebeginn'), day('finished', 'Abgeschlossen am'))),
       Parts.section('Deine Bewertung', stars(own.rating || 0, (rating) => saveMine(id, { rating }))),
       Parts.section('Notizen', notes), quotes(item),
       Parts.section('Regale', Parts.shelfPicker(item.shelves, (shelves) => saveItem(id, { shelves }))),
-      !audio && Parts.section('Standort', Parts.locationPicker(item.location, (location) => saveItem(id, { location }))),
+      item.media === 'book' && Loans.section(item),
+      item.media === 'book' && Parts.section('Standort', Parts.locationPicker(item.location, (location) => saveItem(id, { location }))),
       Parts.section('Weitere vorhandene Ausgaben', others.length ? el('div', { className: 'lines' }, others.map((i) => Parts.row(i))) : el('p', { className: 'muted', textContent: 'Keine weiteren Ausgaben in der Bibliothek.' }),
         el('div', { className: 'row' }, button('Verknüpfen', () => linkSheet(item), { icon: 'link', kind: 'quiet' }), item.workId && button('Verknüpfung lösen', async () => { await Library.unlink(Store.get('items', id)); App.refresh(); }, { kind: 'quiet' }))),
       (item.blurb || blurbUrl) && Parts.section(audio ? 'Beschreibung' : 'Klappentext', item.blurb && el('p', { className: 'blurb', textContent: item.blurb }),
