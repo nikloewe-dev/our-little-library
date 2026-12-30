@@ -2,41 +2,49 @@
 'use strict';
 const Home = (() => {
   function suggest() {
-    let media = '', owner = '', genre = '', shelf = '', last;
+    const named = (list) => Object.fromEntries(list.map((v) => [v, v]));
+    const options = {
+      media: { '': 'Alles', reading: 'Lesen', audio: 'Hören' }, owner: { '': 'Alle', ...Library.owners() },
+      genre: named(Library.values((i) => Library.split(i.genre))), room: named([...new Set(Parts.locations().map((l) => l.room).filter(Boolean))]),
+      shelf: Object.fromEntries(Parts.shelves().map((s) => [s.id, s.name])),
+    };
+    // Die letzte Auswahl, für jede Person und nur auf diesem Gerät. Was es nicht mehr gibt, fällt weg.
+    const key = `suggest:${Library.person()}`, saved = Store.meta(key, {});
+    const filter = Object.fromEntries(Object.keys(options).map((name) => [name, Object.hasOwn(options[name], saved[name]) ? saved[name] : '']));
     const box = el('div', { className: 'suggestion' });
+    let last;
     const draw = () => {
-      const item = Library.suggestion({ media, owner, genre, shelf }, last);
+      const item = Library.suggestion(filter, last);
       last = item?.id;
       box.replaceChildren(item
         ? el('a', { className: 'pick', href: `#item/${item.id}`, onclick: () => close() }, Cover.node(item), el('span', {}, el('strong', { textContent: item.title }),
           el('span', { className: 'muted', textContent: item.author || '' }), Parts.ownerTag(item)))
-        : el('p', { className: 'muted', textContent: genre || shelf ? 'Zu dieser Auswahl gibt es nichts Ungelesenes oder Ungehörtes.' : 'Hier ist gerade nichts Ungelesenes oder Ungehörtes.' }));
+        : el('p', { className: 'muted', textContent: Object.values(filter).some(Boolean) ? 'Zu dieser Auswahl gibt es nichts Ungelesenes oder Ungehörtes, das gerade da ist.' : 'Hier ist gerade nichts Ungelesenes oder Ungehörtes.' }));
     };
-    const genres = Library.values((i) => Library.split(i.genre)), shelves = Object.fromEntries(Parts.shelves().map((s) => [s.id, s.name]));
+    const set = (name) => (value) => { filter[name] = value; Store.setMeta(key, { ...filter }).catch(() => {}); draw(); };
     // Ohne Einträge bleibt das Feld sichtbar, aber gesperrt: So ist klar, dass es die Auswahl gibt.
-    const pick = (options, all, none, onchange) => {
-      const any = Object.keys(options).length > 0, node = select(options, '', any ? all : none);
+    const pick = (label, name, all) => {
+      const any = Object.keys(options[name]).length > 0, node = select(options[name], filter[name], any ? all : 'Noch keine');
       node.disabled = !any;
-      node.onchange = () => { onchange(node.value); draw(); };
-      return node;
+      node.onchange = () => set(name)(node.value);
+      return field(label, node);
     };
     const close = sheet('Was als Nächstes?', [
-      choice('Medienart', { '': 'Alles', reading: 'Lesen', audio: 'Hören' }, media, (v) => { media = v; draw(); }),
-      choice('Bibliothek', { '': 'Alle', ...Library.owners() }, owner, (v) => { owner = v; draw(); }),
-      el('div', { className: 'pick-filter' }, field('Genre', pick(genres, 'Alle Genres', 'Noch keine', (v) => { genre = v; })), field('Regal', pick(shelves, 'Alle Regale', 'Noch keine', (v) => { shelf = v; }))),
+      choice('Medienart', options.media, filter.media, set('media')), choice('Bibliothek', options.owner, filter.owner, set('owner')),
+      el('div', { className: 'pick-filter' }, pick('Genre', 'genre', 'Alle Genres'), pick('Raum', 'room', 'Alle Räume'), pick('Regal', 'shelf', 'Alle Regale')),
       box, button('Noch ein Vorschlag', draw, { icon: 'dice', kind: 'primary wide' })]);
     draw();
   }
 
   function view() {
-    const n = Library.counts(), name = Library.names().me;
+    const n = Library.counts();
     const now = Library.list({ status: 'now' }, 'edited').slice(0, 4);
     const saved = Store.meta('lastBackup', 0), remind = n.all >= 5 && Date.now() - saved > 30 * 86400000;
     const tile = (value, text, href) => value > 0 && el('a', { className: 'tile', href }, el('b', { textContent: Format.number(value) }), el('span', { textContent: text }));
     const quick = (name_, text, run) => el('button', { type: 'button', className: 'quick', onclick: run }, icon(name_), el('span', { textContent: text }));
     const node = el('div', {},
-      el('div', { className: 'hero' }, el('p', { textContent: name ? `Hallo ${name},` : 'Schön, dass du da bist.' }),
-        el('h1', { textContent: name ? 'willkommen in eurer kleinen Bibliothek.' : 'Willkommen in eurer kleinen Bibliothek.' })),
+      el('div', { className: 'hero' }, el('p', { textContent: `Hallo ${Library.nameOf()},` }),
+        el('h1', { textContent: 'willkommen in eurer kleinen Bibliothek.' })),
       el('div', { className: 'quicks' },
         quick('scan', 'Buch scannen', () => App.go('scan')), quick('plus', 'Buch hinzufügen', () => App.go('add/book')),
         quick('headphones', 'Hörbuch hinzufügen', () => App.go('add/audio')), quick('search', 'Durchsuchen', () => App.go('library/search'))),

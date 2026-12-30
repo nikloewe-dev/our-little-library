@@ -8,7 +8,7 @@ const ItemForm = (() => {
   // Aus einem Entwurf der Buchsuche wird ein Medium mit genau den bekannten Feldern.
   function toItem(draft, extra = {}) {
     const from = { ...draft, ...extra };
-    const item = { id: from.id || Store.newId(), media: Format.MEDIA[from.media] ? from.media : 'book', owner: from.owner || Store.meta('owner', 'me'), createdAt: from.createdAt || Date.now(),
+    const item = { id: from.id || Store.newId(), media: Format.MEDIA[from.media] ? from.media : 'book', owner: from.owner || Store.meta('owner', Library.person()), createdAt: from.createdAt || Date.now(),
       pages: Number(from.pages) || 0, runtime: Number(from.runtime) || 0, shelves: from.shelves || [], noYear: Boolean(from.noYear), noCover: Boolean(from.noCover) };
     for (const key of TEXTS) item[key] = String(from[key] ?? '').trim();
     return item;
@@ -27,11 +27,11 @@ const ItemForm = (() => {
       warn && el('span', { textContent: 'Beim Speichern wird ein weiteres Exemplar angelegt.' }));
   }
 
-  // options: { item (vorhanden oder Entwurf), isNew, onsave(item, status), saveText }
+  // options: { item (vorhanden oder Entwurf), isNew, onsave(item, status, who), saveText }
   function build(source, { isNew, onsave, saveText = 'Speichern', withStatus = isNew }) {
     let item = toItem(source);
     const audio = item.media === 'audio', printed = item.media === 'book';
-    const controls = {};
+    const controls = {}, who = Library.person(); // der Anfangsstatus gilt für die Person, die das Formular geöffnet hat
     const text = (key, label, props = {}, className = '') => {
       const node = props.rows ? el('textarea', { value: item[key], ...props }) : input({ value: item[key] || '', maxLength: 300, ...props });
       controls[key] = node;
@@ -72,7 +72,7 @@ const ItemForm = (() => {
       audio && [text('narrator', 'Sprecher oder Sprecherin', { list: 'known-narrators' }), text('narrators2', 'Weitere Sprecher (mit Komma getrennt)'),
         el('div', { className: 'field' }, el('span', { textContent: 'Gesamtlaufzeit' }), el('div', { className: 'row unit' }, hours, 'Std.', minutes, 'Min.'))],
       el('div', { className: 'field' }, el('span', { textContent: 'Wem gehört es?' }), owner),
-      withStatus && field(audio ? 'Hörstatus' : 'Lesestatus', status),
+      withStatus && field(`${audio ? 'Hörstatus' : 'Lesestatus'} von ${Library.nameOf(who)}`, status),
       el('div', { className: 'field' }, el('span', { textContent: 'Regale' }), shelves),
       printed && el('div', { className: 'field' }, el('span', { textContent: 'Standort' }), location),
       !printed && [pick('provider', 'Anbieter', Format.PROVIDERS[item.media]), text('link', audio ? 'Link zum Hörbuch' : 'Link zum E-Book', { type: 'url', placeholder: 'https://', maxLength: 1000 })],
@@ -113,7 +113,7 @@ const ItemForm = (() => {
       if (isbn) Object.assign(next, { isbn13: isbn, isbn10: Isbn.to10(isbn) });
       if (next.link && !Format.webUrl(next.link)) return complain('link', 'Der Link muss mit https:// beginnen.');
       saving = true;
-      try { await onsave(next, status.value); } catch (error) { saving = false; toast(`Nicht gespeichert: ${error.message}`); }
+      try { await onsave(next, status.value, who); } catch (error) { saving = false; toast(`Nicht gespeichert: ${error.message}`); }
     };
     drawCover();
     drawNotice();
@@ -126,13 +126,13 @@ const ItemForm = (() => {
   }
 
   // Speichert ein Medium samt Anfangsstatus und merkt sich den Besitzer für das nächste.
-  async function store(item, status) {
+  async function store(item, status, who = Library.person()) {
     const old = Store.get('items', item.id);
     // Ein über die ISBN gefundenes Cover gehört nicht mehr dazu, wenn die ISBN eine andere ist.
     const [before, after] = [old?.isbn13, item.isbn13].map((isbn) => Isbn.to13(isbn));
     if (before && before !== after && item.cover === old.cover && item.cover.includes(`/isbn/${before}`)) item = { ...item, cover: '' };
     const changes = { items: [item] };
-    if (status) changes.personal = [Library.withStatus(item, Library.mine(item), status)];
+    if (status) changes.personal = [Library.withStatus(item, Library.mine(item, who), status)];
     await Store.save(changes);
     if (!old) await Store.setMeta('owner', item.owner);
     if (old?.cover && old.cover !== item.cover) await Store.dropCover(old.cover);
@@ -154,8 +154,8 @@ const ItemForm = (() => {
   // Neues Medium; der Entwurf kommt aus App.draft
   function viewNew(media) {
     const draft = App.draft || { media };
-    const node = build(draft, { isNew: true, saveText: 'In die Bibliothek stellen', onsave: async (item, status) => {
-      await store(item, status);
+    const node = build(draft, { isNew: true, saveText: 'In die Bibliothek stellen', onsave: async (item, status, who) => {
+      await store(item, status, who);
       App.draft = null;
       toast(`„${item.title}“ steht jetzt in der Bibliothek.`);
       App.replace(`item/${item.id}`);

@@ -1,6 +1,6 @@
 # Our Little Library: Hinweise für die Entwicklung
 
-Private Bücherverwaltung für eine Person, Android-Handy und PC. HTML, CSS und JavaScript ohne
+Private Bücherverwaltung für zwei Personen, Android-Handy und PC. HTML, CSS und JavaScript ohne
 Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
 
 ## Starten und testen
@@ -33,12 +33,14 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
   `shelves` eine Liste von Kennungen, `cover` eine Webadresse oder der Schlüssel eines eigenen Bildes,
   `year` das Jahr der Ausgabe, `workYear` das der Erstveröffentlichung, `noYear` heißt: bewusst
   geleert, nicht automatisch ergänzen (ebenso `noCover` beim Cover), `runtime` in Minuten, `workId` verbindet von Hand verknüpfte Ausgaben.
-- `personal`: Status, Fortschritt (`page`, `minutes` oder beim E-Book `percent`), Bewertung, Notizen, Zitate. Schlüssel `person:medium`. Es gibt
-  vorerst nur die Person `me`; eine zweite braucht nur eine zweite Kennung.
+- `personal`: Status, Fortschritt (`page`, `minutes` oder beim E-Book `percent`), Bewertung, Notizen, Zitate. Schlüssel `person:medium`.
+  Personen sind `me` und `mother`, wie bei `owner`; die Kennungen bleiben, die Namen stehen in `Library.people()`.
+  Wer das Gerät gerade benutzt, steht in `meta` (`person`). Wer später speichert (Notizen, Formular), hält die
+  Person beim Zeichnen fest und gibt sie an `mine(medium, wer)` und `saveMine()` weiter.
   Status `''` (oder kein Eintrag) heißt: noch offen, etwa nach einem Import; zählt nicht als ungelesen.
 - `loans`: Ausleihen gedruckter Bücher: `itemId`, `to`, `since`, `due`, `returned` (leer, solange
   verliehen), `notes`. Zurückgegebene bleiben als Historie stehen.
-- `shelves`, `locations`, `settings` (Namen); `covers` (Bilder); `meta` (nur dieses Gerät: Ansicht,
+- `shelves`, `locations`, `settings` (Namen); `covers` (Bilder); `meta` (nur dieses Gerät: Person, Ansicht, letzte Auswahl der Vorschläge,
   Google-Schlüssel, Scan-Liste, Nachscan-Liste, vergebliche Jahres- und Coversuchen; nie in der Sicherung).
 - Sicherung: Version 2 seit E-Books und Ausleihe; Version 1 wird weiter gelesen.
 
@@ -58,5 +60,5 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
 
 ## Stand (Dezember 2026)
 Stufe 1 ist gebaut, dazu E-Books, Jahr der Erstveröffentlichung und Ausleihe. Stufe 2 fehlt noch: Wunschliste, Empfehlungen an die andere Person,
-Statistiken. Später: zweites Profil, Sync mit Anmeldung.
+Statistiken. Zwei Personen wechseln auf einem Gerät ohne Passwort. Später: Sync mit Anmeldung.
 Noch nicht geprüft: Scannen mit einer echten Kamera und die Installation auf einem Handy.

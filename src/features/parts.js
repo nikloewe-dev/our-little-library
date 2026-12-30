@@ -101,7 +101,16 @@ const Parts = (() => {
     return node;
   }
 
+  // Knopf für die Kopfzeile: zeigt, wer die App gerade benutzt, und wechselt
+  const personButton = (onchange) => el('button', { type: 'button', className: `person ${Library.person()}`, title: 'Person wechseln', 'aria-label': `${Library.nameOf()} benutzt die App. Person wechseln`, textContent: Library.nameOf().charAt(0).toUpperCase(), onclick: () => choosePerson(onchange) });
+
+  function choosePerson(onchange) {
+    const close = sheet('Wer benutzt die App?', el('div', { className: 'stack' },
+      Object.entries(Library.people()).map(([who, name]) => button(name, async () => { await Library.usePerson(who); close(); onchange(); }, { icon: who === Library.chosen() ? 'check' : '', kind: who === Library.chosen() ? 'primary' : '' })),
+      el('p', { className: 'muted', textContent: 'Status, Bewertung, Notizen und Zitate speichert die App für jede Person getrennt. Bücher, Regale und Ausleihen sind für beide gleich.' })));
+  }
+
   const section = (title, ...children) => el('section', { className: 'section' }, title && el('h2', { textContent: title }), children);
 
-  return { ownerTag, lentTag, mediaIcon, mediaIcons, statusText, progressText, card, row, shelves, locations, newShelf, shelfPicker, editLocation, locationPicker, section };
+  return { ownerTag, lentTag, mediaIcon, mediaIcons, statusText, progressText, card, row, shelves, locations, newShelf, shelfPicker, editLocation, locationPicker, personButton, choosePerson, section };
 })();

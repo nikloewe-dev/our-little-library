@@ -3,8 +3,8 @@
 const Detail = (() => {
   // Änderungen nacheinander speichern, damit schnelle Eingaben sich nicht überholen.
   let queue = Promise.resolve();
-  const saveMine = (id, changes) => {
-    queue = queue.then(() => { const item = Store.get('items', id); return item && Library.saveMine(item, typeof changes === 'function' ? changes(Library.mine(item), item) : changes); })
+  const saveMine = (id, changes, who) => {
+    queue = queue.then(() => { const item = Store.get('items', id); return item && Library.saveMine(item, typeof changes === 'function' ? changes(Library.mine(item, who), item) : changes, who); })
       .catch((error) => toast(`Nicht gespeichert: ${error.message}`));
     return queue;
   };
@@ -14,8 +14,8 @@ const Detail = (() => {
     return queue;
   };
 
-  function progress(item) {
-    const own = Library.mine(item), audio = item.media === 'audio', ebook = item.media === 'ebook';
+  function progress(item, who) {
+    const own = Library.mine(item, who), audio = item.media === 'audio', ebook = item.media === 'ebook';
     const show = el('div');
     const draw = () => {
       const now = Store.get('items', item.id);
@@ -39,28 +39,28 @@ const Detail = (() => {
     }
     async function save(changes, total, key) {
       const value = Math.max(0, total ? Math.min(total, changes[key]) : changes[key]);
-      await saveMine(item.id, (now) => ({ ...(value && ['', 'new', 'want'].includes(now.status) ? Library.withStatus(item, now, 'now') : {}), [key]: value }));
+      await saveMine(item.id, (now) => ({ ...(value && ['', 'new', 'want'].includes(now.status) ? Library.withStatus(item, now, 'now') : {}), [key]: value }), who);
       App.refresh();
     }
     draw();
     return el('div', { className: 'progress' }, fields, show, !ebook && !(audio ? item.runtime : item.pages) && el('p', { className: 'muted small', textContent: audio ? 'Trage unter „Bearbeiten“ die Gesamtlaufzeit ein, dann rechnet die App den Fortschritt aus.' : 'Trage unter „Bearbeiten“ die Seitenzahl ein, dann rechnet die App den Fortschritt aus.' }));
   }
 
-  function quotes(item) {
-    const list = Library.mine(item).quotes || [];
+  function quotes(item, who) {
+    const list = Library.mine(item, who).quotes || [];
     const edit = (quote = {}) => {
       const text = el('textarea', { rows: 4, value: quote.text || '', maxLength: 5000 }), where = input({ value: quote.where || '', maxLength: 40 }), comment = el('textarea', { rows: 2, value: quote.comment || '', maxLength: 2000 });
-      const set = async (change) => { await saveMine(item.id, (own) => ({ quotes: change(own.quotes || []) })); close(); App.refresh(); };
+      const set = async (change) => { await saveMine(item.id, (own) => ({ quotes: change(own.quotes || []) }), who); close(); App.refresh(); };
       const form = el('form', { onsubmit: (e) => {
         e.preventDefault();
         if (!text.value.trim()) return toast('Das Zitat ist noch leer.');
         const next = { id: quote.id || Store.newId(), text: text.value.trim(), where: where.value.trim(), comment: comment.value.trim() };
         set((all) => (quote.id ? all.map((q) => (q.id === quote.id ? next : q)) : [...all, next]));
-      } }, field('Zitat', text), field({ audio: 'Zeitstempel', ebook: 'Stelle' }[item.media] || 'Seite', where), field('Dein Kommentar', comment),
+      } }, field('Zitat', text), field({ audio: 'Zeitstempel', ebook: 'Stelle' }[item.media] || 'Seite', where), field('Kommentar', comment),
       el('div', { className: 'row end' }, quote.id && button('Löschen', () => set((all) => all.filter((q) => q.id !== quote.id)), { kind: 'danger' }), el('button', { className: 'button primary', textContent: 'Speichern' })));
       const close = sheet('Lieblingszitat', form);
     };
-    return Parts.section('Lieblingszitate', list.map((q) => el('button', { type: 'button', className: 'quote', onclick: () => edit(q) }, el('q', { textContent: q.text }),
+    return Parts.section(`Lieblingszitate von ${Library.nameOf(who)}`, list.map((q) => el('button', { type: 'button', className: 'quote', onclick: () => edit(q) }, el('q', { textContent: q.text }),
       q.where && el('span', { className: 'muted small', textContent: item.media !== 'book' ? q.where : `Seite ${q.where}` }), q.comment && el('span', { className: 'muted', textContent: q.comment }))),
     button('Zitat hinzufügen', () => edit(), { icon: 'quote', kind: 'quiet' }));
   }
@@ -78,16 +78,18 @@ const Detail = (() => {
   function view(id) {
     const item = Store.get('items', id);
     if (!item) return { title: '', back: 'library', node: empty('Dieses Medium gibt es nicht mehr.', button('Zur Bibliothek', () => App.go('library'))) };
-    const own = Library.mine(item), audio = item.media === 'audio';
+    // Eingaben gehören der Person, für die die Seite gezeichnet wurde, auch wenn inzwischen gewechselt wird.
+    const who = Library.person(), name = Library.nameOf(who);
+    const own = Library.mine(item, who), audio = item.media === 'audio';
     const others = Object.values(Library.related(item)).flat();
     const link = Format.webUrl(item.link), blurbUrl = Format.webUrl(item.blurbUrl);
 
     const status = el('div', { className: 'chips status' }, Object.entries(Format.STATUS[item.media]).map(([value, text]) => el('button', { type: 'button', className: 'chip', textContent: text, 'aria-pressed': String(own.status === value),
-      onclick: async () => { await saveMine(id, (now) => Library.withStatus(item, now, now.status === value ? '' : value)); App.refresh(); } })));
-    const day = (key, label) => { const box = input({ type: 'date', value: own[key] || '' }); box.onchange = () => saveMine(id, { [key]: box.value }); return field(label, box); };
+      onclick: async () => { await saveMine(id, (now) => Library.withStatus(item, now, now.status === value ? '' : value), who); App.refresh(); } })));
+    const day = (key, label) => { const box = input({ type: 'date', value: own[key] || '' }); box.onchange = () => saveMine(id, { [key]: box.value }, who); return field(label, box); };
     const notes = el('textarea', { rows: 5, value: own.notes || '', maxLength: 20000, placeholder: 'Was dir dazu durch den Kopf geht …', 'aria-label': 'Notizen' });
     let timer;
-    const saveNotes = () => { clearTimeout(timer); timer = null; saveMine(id, { notes: notes.value }); };
+    const saveNotes = () => { clearTimeout(timer); timer = null; saveMine(id, { notes: notes.value }, who); };
     notes.oninput = () => { clearTimeout(timer); timer = setTimeout(saveNotes, 600); };
     notes.onblur = () => { if (timer) saveNotes(); };
 
@@ -100,7 +102,7 @@ const Detail = (() => {
     ].filter(([, value]) => value);
 
     const remove = async () => {
-      if (!await ask('Löschen?', `„${item.title}“ wird mit Status, Bewertung und Notizen aus der Bibliothek gelöscht.`, 'Löschen', 'danger')) return;
+      if (!await ask('Löschen?', `„${item.title}“ wird aus der Bibliothek gelöscht, mit Status, Bewertung und Notizen von ${Object.values(Library.people()).join(' und ')}.`, 'Löschen', 'danger')) return;
       await queue; // erst die letzten Eingaben speichern
       const undo = await Library.remove([item]);
       App.go('library');
@@ -110,14 +112,14 @@ const Detail = (() => {
     const node = el('div', { className: 'detail' },
       el('div', { className: 'detail-top' }, Cover.node(item), el('div', {},
         el('h1', { textContent: item.title }), item.subtitle && el('p', { className: 'subtitle', textContent: item.subtitle }),
-        el('p', { className: 'by' }, Library.authors(item).length ? Library.authors(item).flatMap((name, n) => [n > 0 && ', ', el('a', { href: `#library/author/${encodeURIComponent(name)}`, title: `Alles von ${name}`, textContent: name })]) : 'Autor unbekannt'),
+        el('p', { className: 'by' }, Library.authors(item).length ? Library.authors(item).flatMap((author, n) => [n > 0 && ', ', el('a', { href: `#library/author/${encodeURIComponent(author)}`, title: `Alles von ${author}`, textContent: author })]) : 'Autor unbekannt'),
         audio && item.narrator && el('p', { className: 'muted', textContent: `Gelesen von ${item.narrator}` }),
         el('p', { className: 'muted', textContent: [item.workYear && `Erstmals erschienen ${item.workYear}`, item.year && `diese Ausgabe ${item.year}`].filter(Boolean).join(' · ') }),
         el('div', { className: 'row' }, Parts.ownerTag(item), el('span', { className: 'badge' }, icon(Parts.mediaIcons[item.media]), Format.MEDIA[item.media]), Parts.lentTag(item)),
         link && el('a', { className: 'button primary', href: link, target: '_blank', rel: 'noopener noreferrer' }, icon('open'), 'Beim Anbieter öffnen'))),
-      Parts.section(audio ? 'Hörstatus' : 'Lesestatus', status, !own.status && el('p', { className: 'muted small', textContent: 'Noch kein Status eingetragen. Tippe an, was stimmt.' }), progress(item), el('div', { className: 'form-grid' }, day('started', audio ? 'Begonnen am' : 'Lesebeginn'), day('finished', 'Abgeschlossen am'))),
-      Parts.section('Deine Bewertung', stars(own.rating || 0, (rating) => saveMine(id, { rating }))),
-      Parts.section('Notizen', notes), quotes(item),
+      Parts.section(`${audio ? 'Hörstatus' : 'Lesestatus'} von ${name}`, status, !own.status && el('p', { className: 'muted small', textContent: 'Noch kein Status eingetragen. Tippe an, was stimmt.' }), progress(item, who), el('div', { className: 'form-grid' }, day('started', audio ? 'Begonnen am' : 'Lesebeginn'), day('finished', 'Abgeschlossen am'))),
+      Parts.section(`Bewertung von ${name}`, stars(own.rating || 0, (rating) => saveMine(id, { rating }, who))),
+      Parts.section(`Notizen von ${name}`, notes), quotes(item, who),
       Parts.section('Regale', Parts.shelfPicker(item.shelves, (shelves) => saveItem(id, { shelves }))),
       item.media === 'book' && Loans.section(item),
       item.media === 'book' && Parts.section('Standort', Parts.locationPicker(item.location, (location) => saveItem(id, { location }))),

@@ -6,8 +6,8 @@ const ShelfView = (() => {
   const states = {};
   const fresh = () => ({ filter: {}, text: '', tab: '', limit: 60 });
 
-  const AUDIO_TABS = () => ({ '': 'Alle', me: 'Meine', mother: Library.owners().mother, shared: 'Gemeinsam', new: 'Noch nicht gehört', now: 'Gerade am Hören', done: 'Fertig gehört' });
-  const TABS = () => ({ '': 'Alle Medien', book: 'Gedruckte Bücher', ebook: 'E-Books', audio: 'Hörbücher', me: 'Meine Sammlung', mother: Library.collection('mother', 'Medien'), shared: 'Gemeinsame Sammlung', read: 'Gelesen', unread: 'Ungelesen', now: 'Angefangen', open: 'Ohne Status' });
+  const AUDIO_TABS = () => ({ '': 'Alle', ...Library.owners(), new: 'Noch nicht gehört', now: 'Gerade am Hören', done: 'Fertig gehört' });
+  const TABS = () => ({ '': 'Alle Medien', book: 'Gedruckte Bücher', ebook: 'E-Books', audio: 'Hörbücher', me: Library.collection('me', 'Medien'), mother: Library.collection('mother', 'Medien'), shared: 'Gemeinsame Sammlung', read: 'Gelesen', unread: 'Ungelesen', now: 'Angefangen', open: 'Ohne Status' });
 
   function tabFilter(tab, audio) {
     if (['me', 'mother', 'shared'].includes(tab)) return { owner: tab };
@@ -95,7 +95,7 @@ const ShelfView = (() => {
     };
     const removeAll = async () => {
       const count = Format.count(ids.length, 'Medium', 'Medien'), lent = items.filter((i) => Library.loanOf(i)).length;
-      const text = [`${count} ${ids.length === 1 ? 'wird' : 'werden'} mit Status, Bewertung und Notizen aus der Bibliothek gelöscht, nicht nur aus einem Regal.`,
+      const text = [`${count} ${ids.length === 1 ? 'wird' : 'werden'} aus der Bibliothek gelöscht, nicht nur aus einem Regal, mit Status, Bewertung und Notizen von ${Object.values(Library.people()).join(' und ')}.`,
         lent && `${Format.number(lent)} davon ${lent === 1 ? 'ist' : 'sind'} gerade verliehen.`].filter(Boolean).join(' ');
       if (saving || !await ask(`${count} löschen?`, text, `${count} löschen`, 'danger') || saving) return;
       saving = true;
@@ -200,7 +200,7 @@ const ShelfView = (() => {
       if (!items.length) {
         const filtered = state.text || Object.keys(state.filter).length || state.tab;
         results.replaceChildren(filtered ? empty('Dazu wurde nichts gefunden.', button('Alles anzeigen', () => { Object.assign(state, fresh()); if (shelf) App.refresh(); else App.go(audio ? 'audio' : 'library'); }))
-          : empty(shelf ? 'Dieses Regal ist noch leer. Öffne ein Buch oder wähle in der Bibliothek mehrere aus, um sie hier einzusortieren.' : audio ? 'Hier stehen bald deine Hörbücher.' : 'Eure Bibliothek ist noch leer.',
+          : empty(shelf ? 'Dieses Regal ist noch leer. Öffne ein Buch oder wähle in der Bibliothek mehrere aus, um sie hier einzusortieren.' : audio ? 'Hier stehen bald eure Hörbücher.' : 'Eure Bibliothek ist noch leer.',
             shelf ? button('Zur Bibliothek', () => App.go('library')) : button(audio ? 'Hörbuch hinzufügen' : 'Buch hinzufügen', () => App.go(audio ? 'add/audio' : 'add/book'), { icon: 'plus', kind: 'primary' })));
       }
       active.replaceChildren(...Object.entries(state.filter).map(([k, v]) => el('button', { type: 'button', className: 'chip on', 'aria-label': `Filter ${filterLabel(k, v)} entfernen`, onclick: () => { delete state.filter[k]; restart(); } }, filterLabel(k, v), icon('close'))));

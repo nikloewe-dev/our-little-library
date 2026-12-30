@@ -55,13 +55,13 @@ const Settings = (() => {
 
   function view() {
     const names = Library.names(), appName = App.name();
-    const me = input({ value: names.me, maxLength: 30, placeholder: 'Ich' }), mother = input({ value: names.mother, maxLength: 30, placeholder: 'Mutter' }), app = input({ value: appName, maxLength: 40 });
+    const me = input({ value: names.me, maxLength: 30, placeholder: 'K' }), mother = input({ value: names.mother, maxLength: 30, placeholder: 'Ani' }), app = input({ value: appName, maxLength: 40 });
     const save = el('form', { onsubmit: async (e) => {
       e.preventDefault();
       await Store.save({ settings: [{ id: 'names', me: me.value.trim(), mother: mother.value.trim(), app: app.value.trim() }] });
       App.refresh();
       toast('Gespeichert.');
-    } }, field('Dein Name', me), field('Name der zweiten Person', mother), field('Name der App', app), el('button', { className: 'button primary', textContent: 'Speichern' }));
+    } }, field('Erste Person', me), field('Zweite Person', mother), field('Name der App', app), el('button', { className: 'button primary', textContent: 'Speichern' }));
 
     const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
     file.onchange = () => { loadBackup(file.files[0]); file.value = ''; };
@@ -77,7 +77,7 @@ const Settings = (() => {
       Parts.section('Sicherung', el('p', { className: 'muted', textContent: 'Alles liegt nur auf diesem Gerät. Speichere eine Sicherung und lade sie auf einem anderen Gerät, um die Bibliothek dorthin zu bringen. Beim Laden wird zusammengeführt; bei jedem Eintrag gilt die neuere Fassung. Medien, die du erst nach dem Speichern der Datei gelöscht hast, kommen nur auf Nachfrage zurück.' }),
         el('p', { className: 'muted small', textContent: last ? `Letzte Sicherung: ${Format.date(last)}` : 'Noch keine Sicherung gespeichert.' }),
         el('div', { className: 'row' }, button('Sicherung speichern', saveBackup, { icon: 'download', kind: 'primary' }), button('Sicherung laden', () => file.click(), { icon: 'upload' }), file)),
-      Parts.section('Excel-Datei', el('p', { className: 'muted', textContent: 'Die ganze Bibliothek als Tabelle, zum Lesen, Sortieren und Drucken, auch mit deinen Notizen. Zurück in die App laden lässt sie sich nicht, dafür ist die Sicherung da.' }),
+      Parts.section('Excel-Datei', el('p', { className: 'muted', textContent: `Die ganze Bibliothek als Tabelle, zum Lesen, Sortieren und Drucken, mit Status, Bewertung und Notizen von ${Library.nameOf()}. Zurück in die App laden lässt sie sich nicht, dafür ist die Sicherung da.` }),
         button('Als Excel-Datei speichern', () => ExcelExport.save(), { icon: 'download' })),
       Parts.section('Namen', save),
       Parts.section('Standorte', places.map((l) => el('div', { className: 'setting-line' }, icon('pin'), el('span', { textContent: Library.locationName(l) }), el('span', { className: 'muted small', textContent: Format.count(Library.list({ location: l.id }).length, 'Buch', 'Bücher') }),

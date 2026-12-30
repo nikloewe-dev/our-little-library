@@ -192,7 +192,7 @@ const Scan = (() => {
 
     function editItem(entry) {
       const close = sheet('Prüfen und bearbeiten', ItemForm.build(entry.item || { media: entry.media, isbn13: entry.isbn }, { isNew: true, saveText: 'Übernehmen',
-        onsave: async (item, status) => { await update(entry.id, { state: 'ok', item, status, message: '' }); close(); draw(); } }));
+        onsave: async (item, status, who) => { await update(entry.id, { state: 'ok', item, status, who, message: '' }); close(); draw(); } }));
     }
 
     function chooseItem(entry) {
@@ -236,7 +236,7 @@ const Scan = (() => {
       const save = button(`${Format.count(ready.length, 'Medium', 'Medien')} speichern`, async () => {
         save.disabled = true;
         try {
-          for (const t of ready) { await ItemForm.store({ ...t.item, createdAt: Date.now() }, t.status || 'new'); await change((all) => all.filter((x) => x.id !== t.id)); }
+          for (const t of ready) { await ItemForm.store({ ...t.item, createdAt: Date.now() }, t.status || 'new', t.who); await change((all) => all.filter((x) => x.id !== t.id)); }
           toast(`${Format.count(ready.length, 'Medium steht', 'Medien stehen')} jetzt in der Bibliothek.`);
           if (tray().length) draw(); else App.go('library');
         } catch (error) { toast(`Nicht gespeichert: ${error.message}`); draw(); }

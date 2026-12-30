@@ -2,13 +2,18 @@
 // Global: Library. Benutzt: Store, Format, Isbn
 'use strict';
 const Library = (() => {
-  const ME = 'me'; // Es gibt vorerst eine Person. Persönliches ist trotzdem pro Person gespeichert.
+  const PEOPLE = { me: 'K', mother: 'Ani' }; // Kennungen mit vorgegebenem Namen; gelten für Besitzer und Persönliches
   const { plain } = Format;
 
   // ---- Persönliches (Status, Bewertung, Notizen)
-  const personalId = (itemId) => `${ME}:${itemId}`;
-  const mine = (item) => Store.get('personal', personalId(item.id)) || { id: personalId(item.id), itemId: item.id, person: ME, status: '' }; // '' heißt: Status noch offen
-  const saveMine = (item, changes) => Store.save({ personal: [{ ...mine(item), ...changes }] });
+  // Wer die App auf diesem Gerät gerade benutzt; '' heißt: noch nicht gewählt, dann gilt die erste Person.
+  const chosen = () => (Object.hasOwn(PEOPLE, Store.meta('person', '')) ? Store.meta('person') : '');
+  const person = () => chosen() || 'me';
+  // Ein neues Medium gehört erst einmal der Person, die es einträgt.
+  async function usePerson(who) { await Store.setMeta('person', who); await Store.setMeta('owner', who); }
+  // who festhalten, wenn später gespeichert wird: Inzwischen kann jemand anderes ausgewählt sein, auch in einem anderen Tab.
+  const mine = (item, who = person()) => { const id = `${who}:${item.id}`; return Store.get('personal', id) || { id, itemId: item.id, person: who, status: '' }; }; // '' heißt: Status noch offen
+  const saveMine = (item, changes, who = person()) => Store.save({ personal: [{ ...mine(item, who), ...changes }] });
 
   function withStatus(item, own, status) {
     const next = { ...own, status };
@@ -37,23 +42,24 @@ const Library = (() => {
   const lentAs = { out: (i) => loanOf(i), in: (i) => i.media === 'book' && !loanOf(i), late: (i) => { const l = loanOf(i); return l && isLate(l); } };
 
   // ---- Besitzer
-  const names = () => ({ me: '', mother: '', ...Store.get('settings', 'names') });
-  function owners() {
-    const n = names();
-    return { me: n.me || 'Ich', mother: n.mother || 'Mutter', shared: 'Gemeinsam' };
+  // Selbst eingetragene Namen; leer heißt: der vorgegebene. Die alten Vorgaben können noch in Sicherungen stehen.
+  function names() {
+    const n = Store.get('settings', 'names') || {};
+    return { me: n.me === 'Ich' ? '' : n.me || '', mother: n.mother === 'Mutter' ? '' : n.mother || '' };
   }
-  function collection(owner, what = 'Bücher') {
+  function people() {
     const n = names();
-    if (owner === 'me') return `Meine ${what}`;
-    if (owner === 'shared') return `Gemeinsame ${what}`;
-    return n.mother ? `${what} von ${n.mother}` : `${what} meiner Mutter`;
+    return { me: n.me || PEOPLE.me, mother: n.mother || PEOPLE.mother };
   }
+  const nameOf = (who = person()) => people()[who];
+  const owners = () => ({ ...people(), shared: 'Gemeinsam' });
+  const collection = (owner, what = 'Bücher') => (owner === 'shared' ? `Gemeinsame ${what}` : `${what} von ${nameOf(owner)}`);
 
   // ---- Listenwerte
   const split = (text) => String(text || '').split(/[,;]/).map((t) => t.trim()).filter(Boolean);
-  const people = (first, others) => [first, ...split(others)].filter(Boolean);
-  const authors = (item) => people(item.author, item.authors2);
-  const narrators = (item) => people(item.narrator, item.narrators2);
+  const credits = (first, others) => [first, ...split(others)].filter(Boolean);
+  const authors = (item) => credits(item.author, item.authors2);
+  const narrators = (item) => credits(item.narrator, item.narrators2);
   const shelvesOf = (item) => (item.shelves || []).map((id) => Store.get('shelves', id)).filter(Boolean);
   const locationName = (l) => (l ? [l.room, l.bookcase, l.compartment].filter(Boolean).join(' · ') : '');
   const locationOf = (item) => locationName(Store.get('locations', item.location));
@@ -96,6 +102,7 @@ const Library = (() => {
       && (!f.provider || item.provider === f.provider)
       && (!f.shelf || (item.shelves || []).includes(f.shelf))
       && (!f.location || item.location === f.location)
+      && (!f.room || Store.get('locations', item.location)?.room === f.room)
       && (!f.lent || Boolean(lentAs[f.lent]?.(item)))
       && (!f.text || matches(item, f.text));
   }
@@ -199,8 +206,9 @@ const Library = (() => {
     };
   }
 
+  // Ungelesenes, das gerade nicht verliehen ist
   function suggestion(filter, notId) {
-    const pool = Store.all('items').filter((i) => passes(i, filter) && (unread(mine(i)) || !mine(i).status));
+    const pool = Store.all('items').filter((i) => passes(i, filter) && (unread(mine(i)) || !mine(i).status) && !loanOf(i));
     const other = pool.filter((i) => i.id !== notId);
     const from = other.length ? other : pool;
     return from[Math.floor(Math.random() * from.length)];
@@ -227,13 +235,14 @@ const Library = (() => {
   async function remove(list) {
     // Der Stand von jetzt, sonst brächte "Rückgängig" einen älteren zurück.
     const items = list.map((i) => Store.get('items', i.id)).filter(Boolean);
-    const own = items.map((i) => Store.get('personal', personalId(i.id))).filter(Boolean);
+    const ids = new Set(items.map((i) => i.id));
+    const own = Store.all('personal').filter((p) => ids.has(p.itemId)); // von beiden Personen
     const gone = (rows) => rows.map(({ id }) => ({ id, deleted: true }));
-    const lent = Store.all('loans').filter((l) => items.some((i) => i.id === l.itemId));
+    const lent = Store.all('loans').filter((l) => ids.has(l.itemId));
     await Store.save({ items: gone(items), personal: gone(own), loans: gone(lent) });
     return () => Store.save({ items, personal: own, loans: lent }); // rückgängig machen
   }
 
-  return { loans, openLoans, loanOf, isLate, borrowers, mine, saveMine, withStatus, percent, owners, names, collection, split, authors, narrators, shelvesOf, locationName, locationOf,
+  return { loans, openLoans, loanOf, isLate, borrowers, chosen, person, usePerson, mine, saveMine, withStatus, percent, owners, people, nameOf, names, collection, split, authors, narrators, shelvesOf, locationName, locationOf,
     SORTS, heading, passes, list, values, related, duplicates, linkWorks, unlink, counts, suggestion, changeAll, remove, workKey };
 })();
