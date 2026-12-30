@@ -287,11 +287,18 @@ const Books = (() => {
 
   // ---- Cover: nur Bilder, die zu genau dieser ISBN oder Ausgabe gehören
   // Die Cover der Nationalbibliothek sind für fremde Seiten gesperrt (Schutz gegen automatische Abrufe).
+  const isbnCover = (isbn) => `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`;
   function coverUrls(draft) {
     const isbn = Isbn.to13(draft.isbn13) || Isbn.to13(draft.isbn10);
-    return [...new Set([...(draft.covers || []), ...(isbn ? [
-      `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`,
-    ] : [])])];
+    return [...new Set([...(draft.covers || []), ...(isbn ? [isbnCover(isbn)] : [])])];
+  }
+
+  // '' wenn es sicher keins gibt; wirft, wenn die Quelle nicht antwortet oder sperrt.
+  async function coverByIsbn(isbn) {
+    const response = await fetch(isbnCover(isbn), { signal: AbortSignal.timeout(15000), credentials: 'omit' });
+    if (response.status === 404) return '';
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await loads(isbnCover(isbn)) ? isbnCover(isbn) : '';
   }
 
   const loads = (url) => new Promise((resolve) => {
@@ -325,5 +332,5 @@ const Books = (() => {
     return { link, provider, asin };
   }
 
-  return { byIsbn, search, sameTitle, asEbook, firstYear, earliest, sameAuthor, coverUrls, findCover, loads, fromLink, fromMarc, runtimeOf };
+  return { byIsbn, search, sameTitle, asEbook, firstYear, earliest, sameAuthor, coverUrls, coverByIsbn, findCover, loads, fromLink, fromMarc, runtimeOf };
 })();

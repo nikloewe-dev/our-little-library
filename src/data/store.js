@@ -141,7 +141,7 @@ const Store = (() => {
       if (NUMBERS.includes(key)) next[key] = Number(value) || 0;
       else if (key === 'shelves') next[key] = Array.isArray(value) ? value.filter((v) => typeof v === 'string') : [];
       else if (key === 'quotes') next[key] = Array.isArray(value) ? value.filter((q) => q && typeof q === 'object').map((q) => ({ id: text(q.id) || newId(), text: text(q.text), where: text(q.where), comment: text(q.comment) })) : [];
-      else if (key === 'noYear') next[key] = value === true;
+      else if (key === 'noYear' || key === 'noCover') next[key] = value === true;
       else if (CHOICES[key]) next[key] = CHOICES[key].includes(value) ? value : CHOICES[key][0];
       else next[key] = text(value);
     }

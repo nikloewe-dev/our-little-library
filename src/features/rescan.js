@@ -18,6 +18,7 @@ const Rescan = (() => {
     for (const key of keys) next[key] = found[key];
     if (keys.includes('isbn13')) next.isbn10 = found.isbn10;
     if (keys.includes('workYear')) next.noYear = false;
+    if (keys.includes('cover')) next.noCover = false;
     return next;
   }
 

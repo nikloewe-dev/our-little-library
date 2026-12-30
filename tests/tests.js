@@ -262,6 +262,20 @@ test('Jahre nachtragen macht nach einer Sperre von selbst weiter', async () => {
   equal([calls, Object.keys(Store.meta('yearTried')).length], [7, 2]);
 });
 
+test('Cover nachtragen: nur mit ISBN, nie Vorhandenes oder Entferntes', async () => {
+  await clear();
+  await Store.setMeta('coverTried', {});
+  const isbn13 = '9783426281550';
+  await Store.save({ items: [book('mit', { isbn13 }), book('zehn', { isbn10: '3426281554' }), book('ohne', { author: 'A' }), book('hat', { isbn13, cover: 'https://example.org/a.jpg' }), book('weg', { isbn13, noCover: true }), book('keins', { isbn13: '9783551551672' })] });
+  const original = Books.coverByIsbn, asked = [], kept = [], before = Store.get('items', 'mit').updatedAt;
+  let blocked = 1;
+  Books.coverByIsbn = async (isbn) => { if (blocked-- > 0) throw new Error('HTTP 429'); asked.push(isbn); return isbn === isbn13 ? `https://example.org/isbn/${isbn}` : ''; };
+  try { equal([await Covers.fill((url) => kept.push(url), 0), await Covers.fill(null, 0)], [2, 0]); } finally { Books.coverByIsbn = original; }
+  equal([asked, kept.length], [[isbn13, isbn13, '9783551551672'], 2]);
+  equal(['mit', 'zehn', 'ohne', 'hat', 'weg', 'keins'].map((id) => (Store.get('items', id).cover || '').slice(-6)), ['281550', '281550', '', '/a.jpg', '', '']);
+  equal(Store.get('items', 'mit').updatedAt, before);
+});
+
 test('Status offen, Überschriften und viele Duplikate', async () => {
   const a = book('so1', { title: 'Zorn', author: 'Ohne Status' });
   await Store.save({ items: [a] });

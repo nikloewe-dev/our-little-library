@@ -15,7 +15,7 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
     src/core/             isbn.js, format.js (Listen, Zahlen, Daten), dom.js (Bausteine, Icons)
     src/data/store.js     IndexedDB, Sicherung, Zusammenführen
     src/data/library.js   Regeln: Suche, Filter, Duplikate, Fortschritt (kein Bildschirm-Code)
-    src/services/         books.js (Buchdaten), years.js (Erstveröffentlichung nachtragen), barcode.js (EAN-13 aus Bildern)
+    src/services/         books.js (Buchdaten), years.js (Erstveröffentlichung nachtragen), covers.js (Cover nachtragen, nur mit ISBN), barcode.js (EAN-13 aus Bildern)
     src/features/         eine Datei je Bildschirm; parts.js und cover.js sind gemeinsame Teile;
                           rescan.js überschreibt die Angaben eines vorhandenen Mediums
     src/main.js           Start, Navigation, App.go(), App.refresh()
@@ -30,14 +30,14 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
 - `items`: Medien. `media` ist `book`, `ebook` oder `audio`, `owner` ist `me`, `mother` oder `shared`,
   `shelves` eine Liste von Kennungen, `cover` eine Webadresse oder der Schlüssel eines eigenen Bildes,
   `year` das Jahr der Ausgabe, `workYear` das der Erstveröffentlichung, `noYear` heißt: bewusst
-  geleert, nicht automatisch ergänzen, `runtime` in Minuten, `workId` verbindet von Hand verknüpfte Ausgaben.
+  geleert, nicht automatisch ergänzen (ebenso `noCover` beim Cover), `runtime` in Minuten, `workId` verbindet von Hand verknüpfte Ausgaben.
 - `personal`: Status, Fortschritt (`page`, `minutes` oder beim E-Book `percent`), Bewertung, Notizen, Zitate. Schlüssel `person:medium`. Es gibt
   vorerst nur die Person `me`; eine zweite braucht nur eine zweite Kennung.
   Status `''` (oder kein Eintrag) heißt: noch offen, etwa nach einem Import; zählt nicht als ungelesen.
 - `loans`: Ausleihen gedruckter Bücher: `itemId`, `to`, `since`, `due`, `returned` (leer, solange
   verliehen), `notes`. Zurückgegebene bleiben als Historie stehen.
 - `shelves`, `locations`, `settings` (Namen); `covers` (Bilder); `meta` (nur dieses Gerät: Ansicht,
-  Google-Schlüssel, Scan-Liste, vergebliche Jahressuchen; nie in der Sicherung).
+  Google-Schlüssel, Scan-Liste, vergebliche Jahres- und Coversuchen; nie in der Sicherung).
 - Sicherung: Version 2 seit E-Books und Ausleihe; Version 1 wird weiter gelesen.
 
 ## Regeln
@@ -46,7 +46,7 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
    Ergänztes mit `keepTime`, damit es keine echte Änderung eines anderen Geräts verdrängt. `save()` schreibt nur geänderte
    Felder auf den Stand der Datenbank, weil mehrere Tabs offen sein können.
 3. Datenbank nur mit neuer Versionsnummer ändern; vorhandene Daten müssen erhalten bleiben.
-4. Nur Cover zur genauen Ausgabe übernehmen. Die Cover der Nationalbibliothek (portal.dnb.de) sind
+4. Nur Cover zur genauen Ausgabe übernehmen, also nie über Titel und Autor suchen (Niklas: lieber keins als ein falsches). Die Cover der Nationalbibliothek (portal.dnb.de) sind
    gegen automatische Abrufe geschützt: nicht benutzen und nicht umgehen.
 5. `workYear` nie raten und nie überschreiben: `Books.firstYear()` verlangt gleichen Titel und Autor.
    Open Library ist dafür zu ungenau (Krabat: 1900).

@@ -11,6 +11,7 @@ const FILES = [
   'src/data/library.js',
   'src/services/books.js',
   'src/services/years.js',
+  'src/services/covers.js',
   'src/services/barcode.js',
   'src/features/cover.js',
   'src/features/parts.js',

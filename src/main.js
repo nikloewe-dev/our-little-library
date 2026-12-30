@@ -63,6 +63,9 @@ const App = (() => {
     const tell = () => (!$('toast').hidden && $('toast').querySelector('button') ? setTimeout(tell, 2000) : toast(`Jahr der Erstveröffentlichung bei ${Format.count(count, 'Medium', 'Medien')} ergänzt.`));
     if (count) tell();
   };
+  // Ebenso fehlende Cover zur genauen Ausgabe; danach die Seite neu zeichnen, wenn sie gerade frei ist.
+  app.fillCovers = async () => { if (await Covers.fill(Cover.keep).catch(() => 0)) { outdated = true; catchUp(); } };
+  app.fillGaps = () => { app.fillYears(); app.fillCovers(); };
 
   // Ein anderer Tab hat gespeichert: neu zeichnen, aber nie mitten in einer Eingabe.
   const LIVE = ['home', 'library', 'audio', 'shelves', 'item', 'loans', 'duplicates'];
@@ -88,7 +91,7 @@ const App = (() => {
     history.scrollRestoration = 'manual';
     if (history.state?.depth === undefined) history.replaceState({ depth: 0 }, ''); else depth = history.state.depth;
     render(false);
-    setTimeout(app.fillYears, 3000);
+    setTimeout(app.fillGaps, 3000);
     // Bittet den Browser, die Bibliothek nicht von selbst aufzuräumen.
     navigator.storage?.persist?.().catch(() => {});
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
