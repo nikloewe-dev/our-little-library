@@ -2,19 +2,28 @@
 'use strict';
 const Home = (() => {
   function suggest() {
-    let media = '', owner = '', last;
+    let media = '', owner = '', genre = '', shelf = '', last;
     const box = el('div', { className: 'suggestion' });
     const draw = () => {
-      const item = Library.suggestion({ media, owner }, last);
+      const item = Library.suggestion({ media, owner, genre, shelf }, last);
       last = item?.id;
       box.replaceChildren(item
         ? el('a', { className: 'pick', href: `#item/${item.id}`, onclick: () => close() }, Cover.node(item), el('span', {}, el('strong', { textContent: item.title }),
           el('span', { className: 'muted', textContent: item.author || '' }), Parts.ownerTag(item)))
-        : el('p', { className: 'muted', textContent: 'Hier ist gerade nichts Ungelesenes oder Ungehörtes.' }));
+        : el('p', { className: 'muted', textContent: genre || shelf ? 'Zu dieser Auswahl gibt es nichts Ungelesenes oder Ungehörtes.' : 'Hier ist gerade nichts Ungelesenes oder Ungehörtes.' }));
+    };
+    const genres = Library.values((i) => Library.split(i.genre)), shelves = Object.fromEntries(Parts.shelves().map((s) => [s.id, s.name]));
+    // Ohne Einträge bleibt das Feld sichtbar, aber gesperrt: So ist klar, dass es die Auswahl gibt.
+    const pick = (options, all, none, onchange) => {
+      const any = Object.keys(options).length > 0, node = select(options, '', any ? all : none);
+      node.disabled = !any;
+      node.onchange = () => { onchange(node.value); draw(); };
+      return node;
     };
     const close = sheet('Was als Nächstes?', [
       choice('Medienart', { '': 'Alles', reading: 'Lesen', audio: 'Hören' }, media, (v) => { media = v; draw(); }),
       choice('Bibliothek', { '': 'Alle', ...Library.owners() }, owner, (v) => { owner = v; draw(); }),
+      el('div', { className: 'pick-filter' }, field('Genre', pick(genres, 'Alle Genres', 'Noch keine', (v) => { genre = v; })), field('Regal', pick(shelves, 'Alle Regale', 'Noch keine', (v) => { shelf = v; }))),
       box, button('Noch ein Vorschlag', draw, { icon: 'dice', kind: 'primary wide' })]);
     draw();
   }

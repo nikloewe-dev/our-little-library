@@ -64,9 +64,9 @@ textarea { display: block; resize: vertical; line-height: 1.5; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px; }
 .unit input { width: 84px !important; text-align: center; }
 .segments { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--beige); }
-.segments label { flex: 1; min-width: 0; position: relative; }
+.segments label { flex: 1 1 auto; min-width: 0; position: relative; }
 .segments input { position: absolute; opacity: 0; inset: 0; }
-.segments span { display: grid; place-items: center; min-height: 42px; padding: 4px 8px; border-radius: 11px; text-align: center; font-size: .92rem; line-height: 1.2; cursor: pointer; }
+.segments span { display: grid; place-items: center; min-height: 42px; padding: 4px 6px; border-radius: 11px; text-align: center; font-size: .92rem; line-height: 1.2; cursor: pointer; }
 .segments input:checked + span { background: var(--paper); box-shadow: var(--shadow); font-weight: 600; }
 .segments input:focus-visible + span { outline: 3px solid var(--brown); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -181,6 +181,7 @@ textarea { display: block; resize: vertical; line-height: 1.5; }
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .tile { display: grid; align-content: start; gap: 2px; padding: 14px; border-radius: var(--radius); background: var(--paper); box-shadow: var(--shadow); text-decoration: none; font-size: .84rem; line-height: 1.3; hyphens: auto; overflow-wrap: normal; min-width: 0; }
 .tile b { font: 600 1.7rem/1.1 var(--serif); }
+.pick-filter { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .pick { display: flex; gap: 18px; align-items: center; text-decoration: none; }
 .pick .cover { width: 110px; flex: none; }
 .pick > span:last-child { display: grid; gap: 6px; }

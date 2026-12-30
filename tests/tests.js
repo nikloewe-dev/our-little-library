@@ -384,6 +384,15 @@ test('Status offen, Überschriften und viele Duplikate', async () => {
   equal([groups, time < 1500], [10, true], `${Math.round(time)} ms`);
 });
 
+test('Vorschlag: nach Genre und Regal, nur Ungelesenes', async () => {
+  await clear();
+  await Store.save({ shelves: [{ id: 's1', name: 'Urlaub' }], items: [book('a', { genre: 'Krimi, Roman', shelves: ['s1'] }), book('b', { genre: 'Krimi' }), book('c', { genre: 'Fantasy', shelves: ['s1'] }), book('d', { genre: 'Krimi', shelves: ['s1'] }), book('h', { genre: 'Krimi', shelves: ['s1'], media: 'audio' })] });
+  await Library.saveMine(Store.get('items', 'd'), { status: 'done' });
+  const found = (f) => [...new Set(Array.from({ length: 200 }, () => Library.suggestion(f)?.id))].sort();
+  equal([found({ genre: 'Krimi' }), found({ shelf: 's1' }), found({ genre: 'Krimi', shelf: 's1', media: 'reading' }), found({ genre: 'Lyrik' })], [['a', 'b', 'h'], ['a', 'c', 'h'], ['a'], [undefined]]);
+  equal(Library.suggestion({ genre: 'Fantasy' }, 'c').id, 'c', 'einziger Treffer bleibt');
+});
+
 test('Fortschritt', async () => {
   await clear();
   await Store.save({ items: [book('p', { pages: 400 }), book('h', { media: 'audio', runtime: 750 })] });
