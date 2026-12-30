@@ -7,10 +7,14 @@ Lesestand, Bewertungen, Notizen und Zitate. Alles liegt nur auf dem Gerät.
 `index.html` doppelklicken (Chrome oder Edge). Für die Buchsuche braucht es Internet.
 
 ## Auf dem Handy
-Kamera und Installation brauchen eine Adresse mit https. Dafür muss die App erst
-veröffentlicht werden, zum Beispiel wie Cardshelf über GitHub Pages. Danach in Chrome:
-Menü, dann „App installieren“ oder „Zum Startbildschirm hinzufügen“.
-Hochzuladen sind `index.html`, `sw.js`, `manifest.webmanifest`, `css`, `assets` und `src`.
+In Chrome https://nikloewe-dev.github.io/our-little-library/ öffnen, dann im Menü
+„App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.
+
+Die Adresse gehört zum öffentlichen Repository `nikloewe-dev/our-little-library` (GitHub Pages,
+Branch `main`). Öffentlich ist nur der Programmcode, nicht die Bibliothek.
+
+**Neue Version veröffentlichen:** Änderungen committen und `git push`. Einige Minuten später die
+App auf dem Handy ganz schließen und neu öffnen.
 
 ## Bibliothek auf ein anderes Gerät bringen
 Einstellungen, „Sicherung speichern“, Datei übertragen, dort „Sicherung laden“. Beim Laden
