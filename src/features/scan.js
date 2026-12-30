@@ -103,10 +103,11 @@ const Scan = (() => {
 
     async function watch(mine) {
       while (mine === run && video.isConnected) {
-        if (video.readyState >= 2 && !document.hidden) {
+        // Hinter einem offenen Fenster wird nicht weitergescannt.
+        if (video.readyState >= 2 && !document.hidden && !document.querySelector('dialog[open]')) {
           const code = await Barcode.read(video).catch(() => '');
           if (mine !== run) return;
-          if (code) await found(code);
+          if (code && !document.querySelector('dialog[open]')) await found(code);
         }
         await new Promise((next) => setTimeout(next, 120));
       }

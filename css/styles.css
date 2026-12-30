@@ -240,6 +240,7 @@ dt { color: var(--muted); font-size: .92rem; } dd { margin: 0; }
 
 /* Nachscannen */
 .match-page { max-width: 620px; margin: 0 auto; } .match-page > .scan { margin-top: 14px; } .match-page > div > .button.wide { margin-top: 18px; }
+.match-page .camera { aspect-ratio: 16 / 9; } .match-page .scan { gap: 10px; } .match-page .scan > .row:empty, .match-page .scan > .row:has(> [hidden]:only-child) { display: none; }
 .match { display: grid; gap: 10px; padding: 12px; border-radius: var(--radius); background: var(--paper); box-shadow: var(--shadow); } .match > .row:empty { display: none; }
 .match-head { display: flex; gap: 14px; align-items: flex-start; } .match-head .cover { flex: none; width: 56px; box-shadow: none; }
 .match > .row { gap: 6px; } .match > .row .button { min-height: 42px; padding: 6px 12px; } .match .line { background: var(--cream); box-shadow: none; } .badge.good { background: var(--sage-soft); color: #3c4433; }

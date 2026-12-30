@@ -19,7 +19,23 @@ const Matching = (() => {
     return 1 - row[b.length] / long;
   }
 
-  // 2: gleicher Titel, 1: ähnlich oder Teil davon, 0: anders
+  // Nummer eines Bandes oder Teils: "Faust II", "zweiter Teil", "Band 30", "Bd. 5"; '' wenn keine dasteht
+  const ROMAN = ['', 'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii', 'xiii', 'xiv', 'xv'];
+  const ORDINAL = ['', 'erst', 'zweit', 'dritt', 'viert', 'funft', 'sechst', 'siebt', 'acht', 'neunt', 'zehnt'];
+  const numberOf = (word) => {
+    const roman = ROMAN.indexOf(word), ordinal = ORDINAL.findIndex((o) => o && new RegExp(`^${o}e?[rsn]?$`).test(word));
+    return /^\d{1,3}$/.test(word) ? String(Number(word)) : roman > 0 ? String(roman) : ordinal > 0 ? String(ordinal) : '';
+  };
+  const PART = 'teil|band|bd|buch|folge|volume|vol|part|book|tome';
+  function volume(text) {
+    const words = plain(text), after = words.match(new RegExp(`\\b(?:${PART}) (\\w+)`)), before = words.match(new RegExp(`(\\w+) (?:${PART})\\b`));
+    return (after && numberOf(after[1])) || (before && numberOf(before[1])) || '';
+  }
+  const volumeOf = (x) => volume(x.title) || volume(x.subtitle) || volume(x.edition) || (/\s/.test(plain(x.title)) ? numberOf(plain(x.title).split(' ').at(-1)) : '');
+  // "Harry Potter 1" -> "harry potter"
+  const series = (title) => { const words = plain(title).split(' '); if (words.length > 1 && numberOf(words.at(-1))) words.pop(); return words.join(' ').replace(new RegExp(` (?:${PART})$`), ''); };
+
+  // 2: gleicher Titel, 1: ähnlich oder Teil davon, 0.5: höchstens dieselbe Reihe, 0: anders
   function titleRank(draft, item) {
     const forms = (x) => [...new Set([plain(x.title), plain(`${x.title} ${x.subtitle || ''}`)])].filter(Boolean);
     let best = 0;
@@ -28,7 +44,9 @@ const Matching = (() => {
       const [short, long] = a.length < b.length ? [a, b] : [b, a];
       if ((short.length >= 4 && ` ${long} `.includes(` ${short} `)) || (short.length >= 5 && alike(a, b) >= 0.85)) best = 1;
     }
-    return best;
+    if (best) return best;
+    const [a, b] = [plain(draft.title), series(item.title)];
+    return b.length >= 5 && b !== plain(item.title) && ` ${a} `.includes(` ${b} `) ? 0.5 : 0;
   }
 
   // 2: gleicher Autor, 1: ähnlich geschrieben oder nicht angegeben, 0: anders
@@ -44,14 +62,14 @@ const Matching = (() => {
     return best;
   }
 
-  // 2: sicher dasselbe Werk, 1: möglich, 0: nein
+  // 2: sicher dasselbe Werk, 1 oder 0.5: möglich, 0: nein
   function rank(draft, item) {
     if (item.media !== draft.media) return 0;
     const title = titleRank(draft, item);
     if (!title) return 0;
     const author = authorRank(draft, item);
     if (title === 2) return author === 2 ? 2 : 1;
-    return author ? 1 : 0;
+    return author === 2 || (author && title === 1) ? title : 0;
   }
 
   const cover = (binding) => (/hardcover|leinen/i.test(binding || '') ? 'Hardcover' : /taschenbuch|broschiert/i.test(binding || '') ? 'Taschenbuch' : '');
@@ -59,6 +77,7 @@ const Matching = (() => {
   function conflict(draft, item) {
     const differs = (a, b, same = (x, y) => x === y) => a && b && !same(plain(a), plain(b));
     const part = (x, y) => x.includes(y) || y.includes(x);
+    if (volumeOf(draft) !== volumeOf(item)) return volumeOf(draft) ? `Gescannt wurde Band oder Teil ${volumeOf(draft)}.` : `Eingetragen ist Band oder Teil ${volumeOf(item)}.`;
     if (differs(cover(draft.binding), cover(item.binding))) return `Eingetragen ist ${cover(item.binding)}, gescannt wurde ${cover(draft.binding)}.`;
     if (differs(draft.language, item.language)) return `Eingetragen ist ${item.language}, gescannt wurde ${draft.language}.`;
     if (differs(draft.year, item.year)) return `Eingetragen ist eine Ausgabe von ${item.year}, gescannt wurde eine von ${draft.year}.`;
@@ -78,7 +97,10 @@ const Matching = (() => {
     const strong = ranked.filter((r) => r.rank === 2).map((r) => r.item), options = ranked.slice(0, 6).map((r) => r.item);
     if (known.length) return { known, options: strong.slice(0, 6), reason: strong.length ? 'Diese ISBN ist schon eingetragen. Ist das ein weiteres Exemplar?' : '' };
     if (strong.length === 1) {
-      const draft = sources.find((d) => rank(d, strong[0]) === 2), reason = sources.length > 1 ? 'Zu dieser ISBN gibt es mehrere Angaben.' : conflict(draft, strong[0]);
+      const draft = sources.find((d) => rank(d, strong[0]) === 2), 
+        near = ranked.some((r) => r.item !== strong[0] && sources.some((d) => titleRank(d, r.item) === 1 && authorRank(d, r.item) === 2));
+      const reason = draft.isbn13 !== isbn ? 'Die gefundenen Angaben gehören zu einer anderen ISBN, zum Beispiel zu einem anderen Band.'
+        : sources.length > 1 ? 'Zu dieser ISBN gibt es mehrere Angaben.' : conflict(draft, strong[0]) || (near ? 'Es gibt ähnliche Einträge.' : '');
       return reason ? { options, reason } : { clear: strong[0] };
     }
     return { options, reason: strong.length ? 'Mehrere Einträge passen.' : options.length ? 'Passt vielleicht hierzu.' : '' };
@@ -96,5 +118,5 @@ const Matching = (() => {
     return next;
   }
 
-  return { hasIsbn, alike, rank, conflict, find, additions };
+  return { hasIsbn, volumeOf, alike, rank, conflict, find, additions };
 })();

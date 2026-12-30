@@ -286,6 +286,11 @@ test('Nachscannen: sicher zuordnen, sonst fragen, Eingetragenes bleibt', () => {
   equal([find([{ ...a, binding: 'Taschenbuch' }]), find([{ ...a, language: 'Englisch' }]), find([{ ...a, year: '2022' }]), find([{ ...a, author: '' }])], ['a', 'a', 'a', 'a'], 'Widerspruch: fragen');
   equal([find([{ ...a, title: 'Der Heimwgeg' }]), find([{ ...a, title: 'Heimweg' }]), find([{ ...a, title: 'Der Heimweg - Psychothriller' }]), find([{ ...a, author: 'Sebastian Fitzeck' }])], ['a', 'a', '=a', 'a']);
   equal([find([{ ...a, title: 'Der Augensammler' }]), find([{ ...a, isbn13: '9783551551672' }]), find([{ ...a, media: 'audio' }]), find([], [])], ['neu', 'neu', 'neu', 'neu']);
+  const faust = { ...draft, title: 'Faust', subtitle: 'der Tragödie zweiter Teil', author: 'Johann Wolfgang von Goethe' }, f1 = book('f1', { title: 'Faust', author: 'J. W. von Goethe' }), f2 = book('f2', { title: 'Faust II', author: 'J. W. von Goethe' });
+  equal([find([f1], [faust]), find([f1, f2], [faust]), find([f1, f2], [{ ...faust, subtitle: '' }]), find([f2], [faust]), find([f1], [{ ...faust, subtitle: '' }])], ['f1', 'f1,f2', 'f1,f2', 'f2', '=f1'], 'anderer Band: fragen');
+  equal([['Band 30'], ['Winnetou I'], ['Faust', 'zweiter Teil'], ['Teil 2: Rom'], ['1984'], ['Der dritte Mann'], ['Das Buch der Liebe']].map(([title, subtitle]) => Matching.volumeOf({ title, subtitle })), ['30', '1', '2', '2', '', '', '']);
+  equal(find([a], [{ ...draft, isbn13: '9783551551672' }]), 'a', 'Angaben zu anderer ISBN: fragen');
+  equal(find([book('hp', { title: 'Harry Potter 1', author: 'J.K. Rowling' })], [{ ...draft, title: 'Harry Potter und der Stein der Weisen', author: 'J. K. Rowling' }]), 'hp');
   const done = { ...a, id: 'c', isbn13: isbn };
   equal([find([done]), find([done, a]), find([done, a], [])], ['bekannt', 'a', 'a'], 'weiteres Exemplar');
   const add = Matching.additions(isbn, draft, { ...a, publisher: 'Von Hand' }, 'https://example.org/c.jpg');
