@@ -29,7 +29,7 @@ const Rescan = (() => {
     const title = a.includes(b) || b.includes(a);
     const author = !item.author || !draft.author || Books.sameAuthor(draft.author, item.author) || Books.sameAuthor(item.author, draft.author);
     if (!title || !author) return `Das sieht nach einem anderen Buch aus: „${draft.title}“${draft.author ? ` von ${draft.author}` : ''}. Übernimm die Angaben nur, wenn es wirklich dieses Buch ist.`;
-    const isbn = Isbn.to13(item.isbn13 || item.isbn10);
+    const isbn = Isbn.of(item);
     return isbn && draft.isbn13 && isbn !== draft.isbn13 ? 'Der Barcode gehört zu einer anderen Ausgabe als bisher eingetragen.' : '';
   }
 

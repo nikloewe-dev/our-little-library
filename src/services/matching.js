@@ -3,7 +3,7 @@
 'use strict';
 const Matching = (() => {
   const { plain } = Format;
-  const hasIsbn = (item) => Boolean(Isbn.to13(item.isbn13) || Isbn.to13(item.isbn10));
+  const hasIsbn = (item) => Boolean(Isbn.of(item));
 
   // Ähnlichkeit zweier Texte von 0 bis 1 (Levenshtein), für Tippfehler in Listen
   function alike(a, b) {
@@ -26,14 +26,17 @@ const Matching = (() => {
     const roman = ROMAN.indexOf(word), ordinal = ORDINAL.findIndex((o) => o && new RegExp(`^${o}e?[rsn]?$`).test(word));
     return /^\d{1,3}$/.test(word) ? String(Number(word)) : roman > 0 ? String(roman) : ordinal > 0 ? String(ordinal) : '';
   };
+  const NUMBER = 'nr|no|nummer';
   const PART = 'teil|band|bd|buch|folge|volume|vol|part|book|tome';
-  function volume(text) {
-    const words = plain(text), after = words.match(new RegExp(`\\b(?:${PART}) (\\w+)`)), before = words.match(new RegExp(`(\\w+) (?:${PART})\\b`));
-    return (after && numberOf(after[1])) || (before && numberOf(before[1])) || '';
+  function volume(text, loose = true) {
+    const words = plain(text), after = words.match(new RegExp(`\\b(?:${PART}|${NUMBER}) (\\w+)`)), before = words.match(new RegExp(`(\\w+) (?:${PART})\\b`));
+    // Auch ohne Wort davor: "Die Saga; 2", "#7", "7. Der Kampf"
+    const bare = loose && String(text || '').match(/(?:^|[;:,.(#]\s*)(\d{1,3})\s*(?:[;:,.)]|$)/);
+    return (after && numberOf(after[1])) || (before && numberOf(before[1])) || (bare ? numberOf(bare[1]) : '');
   }
-  const volumeOf = (x) => volume(x.title) || volume(x.subtitle) || volume(x.edition) || (/\s/.test(plain(x.title)) ? numberOf(plain(x.title).split(' ').at(-1)) : '');
+  const volumeOf = (x) => volume(x.title) || volume(x.subtitle) || volume(x.edition, false) || (/\s/.test(plain(x.title)) ? numberOf(plain(x.title).split(' ').at(-1)) : '');
   // "Harry Potter 1" -> "harry potter"
-  const series = (title) => { const words = plain(title).split(' '); if (words.length > 1 && numberOf(words.at(-1))) words.pop(); return words.join(' ').replace(new RegExp(` (?:${PART})$`), ''); };
+  const series = (title) => { const words = plain(title).split(' '); if (words.length > 1 && numberOf(words.at(-1))) words.pop(); return words.join(' ').replace(new RegExp(` (?:${PART}|${NUMBER})$`), ''); };
 
   // 2: gleicher Titel, 1: ähnlich oder Teil davon, 0.5: höchstens dieselbe Reihe, 0: anders
   function titleRank(draft, item) {
@@ -89,7 +92,7 @@ const Matching = (() => {
   // drafts: Ergebnisse zur ISBN. Ergibt { clear: Medium } oder { options: [Medien], reason }.
   function find(isbn, drafts, items) {
     const open = items.filter((i) => !hasIsbn(i));
-    const known = items.filter((i) => Isbn.to13(i.isbn13 || i.isbn10) === isbn);
+    const known = items.filter((i) => Isbn.of(i) === isbn);
     // Ohne Treffer in den Datenbanken hilft das schon eingetragene Exemplar weiter.
     const sources = drafts.length ? drafts : known;
     const ranked = open.map((item) => ({ item, rank: Math.max(0, ...sources.map((d) => rank(d, item))) })).filter((r) => r.rank)

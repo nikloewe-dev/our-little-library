@@ -30,7 +30,7 @@ const Store = (() => {
     // Jeder Tab hält eine eigene Kopie im Speicher; Änderungen der anderen kommen hier an.
     channel?.close();
     channel = new BroadcastChannel(name);
-    channel.onmessage = ({ data: changes }) => { remember(changes); events.onchange?.(); };
+    channel.onmessage = ({ data: changes }) => { remember(changes); events.onchange?.(changes); };
     await reload();
   }
 

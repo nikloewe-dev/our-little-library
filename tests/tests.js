@@ -1,6 +1,7 @@
 // Tests ohne Zusatzprogramme: tests/tests.html im Browser öffnen.
 // Benutzt eine eigene Datenbank; die echte Bibliothek bleibt unberührt. Kein Internet nötig.
 'use strict';
+const App = { go() {}, refresh() {}, fillYears() {}, fillGaps() {}, fillCovers: async () => {} }; // sonst aus main.js
 const tests = [];
 const test = (name, run) => tests.push([name, run]);
 const equal = (a, b, note = '') => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${note} erwartet ${JSON.stringify(b)}, bekommen ${JSON.stringify(a)}`); };
@@ -225,6 +226,37 @@ test('Ausleihe: Filter, überfällig, Löschen und Sicherung', async () => {
   equal(file.loans.filter((l) => !l.deleted).length, 3);
 });
 
+test('Sammeländerung: nur das geänderte Feld, Zwischenzeitliches bleibt, rückgängig', async () => {
+  await clear();
+  await Store.save({ items: [book('a', { location: 'l1' }), book('b', { owner: 'mother' }), book('c'), book('weg')] });
+  const ids = ['a', 'b', 'c', 'weg'], untouched = Store.get('items', 'b').updatedAt;
+  // Nach dem Öffnen des Fensters: Jahr und Cover kommen dazu, ein Buch wird gelöscht.
+  await Store.save({ items: [{ ...Store.get('items', 'a'), workYear: '1990', cover: 'https://example.org/a.jpg' }] }, { keepTime: true });
+  await Store.remove('items', ['weg']);
+  const { count, undo } = await Library.changeAll(ids, () => ({ owner: 'mother' }));
+  const a = Store.get('items', 'a');
+  equal([count, a.owner, a.workYear, a.cover, a.location, Store.get('items', 'weg'), Store.get('items', 'b').updatedAt === untouched], [2, 'mother', '1990', 'https://example.org/a.jpg', 'l1', undefined, true]);
+  await Store.save({ items: [{ ...Store.get('items', 'a'), genre: 'Krimi' }, { ...Store.get('items', 'c'), owner: 'shared' }] });
+  await undo();
+  equal([Store.get('items', 'a').owner, Store.get('items', 'a').genre, Store.get('items', 'b').owner, Store.get('items', 'c').owner], ['me', 'Krimi', 'mother', 'shared']);
+  const shelves = await Library.changeAll(['a'], (i) => ({ shelves: [...i.shelves, 's1'] }));
+  equal(Store.get('items', 'a').shelves, ['s1']);
+  await shelves.undo();
+  equal(Store.get('items', 'a').shelves, []);
+});
+
+test('Löschen und Rückgängig bringt den neuesten Stand zurück', async () => {
+  await clear();
+  await Store.save({ items: [book('a')] });
+  const shown = Store.get('items', 'a');
+  await Store.save({ items: [{ ...shown, shelves: ['s1'], location: 'l1' }] });
+  await Library.saveMine(shown, { notes: 'Neu' });
+  const undo = await Library.remove([shown]);
+  equal([Store.get('items', 'a'), Store.get('personal', 'me:a')], [undefined, undefined]);
+  await undo();
+  equal([Store.get('items', 'a').shelves, Store.get('items', 'a').location, Library.mine(shown).notes], [['s1'], 'l1', 'Neu']);
+});
+
 test('Datenbank: Version 1 wird ohne Verlust erweitert', async () => {
   const name = `our-little-library-test-${Store.newId()}`;
   await new Promise((done, fail) => {
@@ -270,7 +302,7 @@ test('Cover nachtragen: nur mit ISBN, nie Vorhandenes oder Entferntes', async ()
   const original = Books.coverByIsbn, asked = [], kept = [], before = Store.get('items', 'mit').updatedAt;
   let blocked = 1;
   Books.coverByIsbn = async (isbn) => { if (blocked-- > 0) throw new Error('HTTP 429'); asked.push(isbn); return isbn === isbn13 ? `https://example.org/isbn/${isbn}` : ''; };
-  try { equal([await Covers.fill((url) => kept.push(url), 0), await Covers.fill(null, 0)], [2, 0]); } finally { Books.coverByIsbn = original; }
+  try { equal([await Covers.fill(0, (url) => kept.push(url)), await Covers.fill(0)], [2, 0]); } finally { Books.coverByIsbn = original; }
   equal([asked.sort(), kept.length], [[isbn13, isbn13, '9783551551672'], 2]);
   equal(['mit', 'zehn', 'ohne', 'hat', 'weg', 'keins'].map((id) => (Store.get('items', id).cover || '').slice(-6)), ['281550', '281550', '', '/a.jpg', '', '']);
   equal(Store.get('items', 'mit').updatedAt, before);
@@ -288,7 +320,8 @@ test('Nachscannen: sicher zuordnen, sonst fragen, Eingetragenes bleibt', () => {
   equal([find([{ ...a, title: 'Der Augensammler' }]), find([{ ...a, isbn13: '9783551551672' }]), find([{ ...a, media: 'audio' }]), find([], [])], ['neu', 'neu', 'neu', 'neu']);
   const faust = { ...draft, title: 'Faust', subtitle: 'der Tragödie zweiter Teil', author: 'Johann Wolfgang von Goethe' }, f1 = book('f1', { title: 'Faust', author: 'J. W. von Goethe' }), f2 = book('f2', { title: 'Faust II', author: 'J. W. von Goethe' });
   equal([find([f1], [faust]), find([f1, f2], [faust]), find([f1, f2], [{ ...faust, subtitle: '' }]), find([f2], [faust]), find([f1], [{ ...faust, subtitle: '' }])], ['f1', 'f1,f2', 'f1,f2', 'f2', '=f1'], 'anderer Band: fragen');
-  equal([['Band 30'], ['Winnetou I'], ['Faust', 'zweiter Teil'], ['Teil 2: Rom'], ['1984'], ['Der dritte Mann'], ['Das Buch der Liebe']].map(([title, subtitle]) => Matching.volumeOf({ title, subtitle })), ['30', '1', '2', '2', '', '', '']);
+  equal([['Band 30'], ['Winnetou I'], ['Faust', 'zweiter Teil'], ['Teil 2: Rom'], ['1984'], ['Der dritte Mann'], ['Das Buch der Liebe'], ['Naruto', 'Nr. 7'], ['Die Saga; 2'], ['Naruto #7'], ['Die Saga', '3. Der Kampf'], ['Fahrenheit 451,5'], ['10 kleine Dinge']].map(([title, subtitle]) => Matching.volumeOf({ title, subtitle })), ['30', '1', '2', '2', '', '', '', '7', '2', '7', '3', '5', '']);
+  equal([find([book('n', { title: 'Naruto', author: 'M. Kishimoto' })], [{ ...draft, title: 'Naruto', subtitle: 'Nr. 7', author: 'Masashi Kishimoto' }]), Matching.volumeOf({ title: 'Momo', edition: '3. Auflage' })], ['n', ''], 'Bandnummer ohne "Band"');
   equal(find([a], [{ ...draft, isbn13: '9783551551672' }]), 'a', 'Angaben zu anderer ISBN: fragen');
   equal(find([book('hp', { title: 'Harry Potter 1', author: 'J.K. Rowling' })], [{ ...draft, title: 'Harry Potter und der Stein der Weisen', author: 'J. K. Rowling' }]), 'hp');
   const done = { ...a, id: 'c', isbn13: isbn };
@@ -296,6 +329,45 @@ test('Nachscannen: sicher zuordnen, sonst fragen, Eingetragenes bleibt', () => {
   const add = Matching.additions(isbn, draft, { ...a, publisher: 'Von Hand' }, 'https://example.org/c.jpg');
   equal([add.isbn13, add.isbn10, add.subtitle, add.pages, add.cover, 'publisher' in add, 'genre' in add, 'title' in add], [isbn, '3426281554', 'Psychothriller', 392, 'https://example.org/c.jpg', false, false, false]);
   equal(['cover' in Matching.additions(isbn, draft, { ...a, noCover: true }, 'x'), Object.keys(Matching.additions(isbn, { ...draft, isbn13: '9783551551672' }, a)).length], [false, 2]);
+});
+
+test('Nachscannen am Bildschirm: zuordnen, doppelt tippen, rückgängig', async () => {
+  await clear();
+  for (const key of ['matchList', 'tray']) await Store.setMeta(key, []);
+  const isbn = '9783257229530', cover = 'https://example.org/vorleser.jpg';
+  await Store.save({ items: ['me', 'mother'].map((owner) => book(owner, { owner, title: 'Der Vorleser', author: 'Bernhard Schlink', publisher: 'Von Hand', shelves: ['s1'] })) });
+  const original = [Books.byIsbn, Books.loads, Cover.keep];
+  Books.byIsbn = async () => ({ drafts: [{ media: 'book', title: 'Der Vorleser', author: 'Bernhard Schlink', isbn13: isbn, pages: 207, covers: [cover] }] });
+  Books.loads = () => new Promise((done) => setTimeout(() => done(true), 50));
+  Cover.keep = () => {};
+  const until = async (ready) => { for (let n = 0; n < 200; n++) { if (ready()) return; await new Promise((next) => setTimeout(next, 20)); } throw new Error('dauert zu lange'); };
+  const state = () => Store.meta('matchList', [])[0]?.state, codes = () => ['me', 'mother'].map((id) => Store.get('items', id).isbn13 || '');
+  try {
+    $('stage').replaceChildren(MatchScan.view().node);
+    const type = () => { $('stage').querySelector('.scan form input').value = isbn; $('stage').querySelector('.scan form').requestSubmit(); };
+    const buttons = (text) => [...$('stage').querySelectorAll('.match button')].filter((b) => b.textContent.includes(text));
+    type(); type();
+    await until(() => state() === 'choose' && buttons('Der Vorleser').length === 2);
+    equal(Store.meta('matchList').length, 1, 'nur einmal erfasst');
+    const [first, second] = buttons('Der Vorleser');
+    first.click(); second.click();
+    await until(() => state() === 'done' && buttons('Rückgängig').length);
+    const chosen = codes().indexOf(isbn), now = Store.get('items', ['me', 'mother'][chosen]);
+    equal([codes().filter(Boolean).length, now.pages, now.cover, now.publisher, now.shelves], [1, 207, cover, 'Von Hand', ['s1']], 'nur ein Buch zugeordnet');
+    const undo = buttons('Rückgängig')[0];
+    undo.click(); undo.click();
+    await until(() => state() === 'choose' && buttons('Der Vorleser').length === 2);
+    equal([codes(), Store.get('items', now.id).cover, Store.get('items', now.id).pages, Store.get('items', now.id).publisher], [['', ''], '', '', 'Von Hand']);
+    const add = buttons('Hinzufügen')[0];
+    add.click(); add.click();
+    await until(() => state() === 'added');
+    await new Promise((next) => setTimeout(next, 200));
+    equal(Store.meta('tray').length, 1, 'nur einmal vorgemerkt');
+  } finally {
+    [Books.byIsbn, Books.loads, Cover.keep] = original;
+    $('stage').replaceChildren();
+    for (const key of ['matchList', 'tray']) await Store.setMeta(key, []);
+  }
 });
 
 test('Status offen, Überschriften und viele Duplikate', async () => {

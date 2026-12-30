@@ -64,7 +64,7 @@ const App = (() => {
     if (count) tell();
   };
   // Ebenso fehlende Cover zur genauen Ausgabe; danach die Seite neu zeichnen, wenn sie gerade frei ist.
-  app.fillCovers = async () => { if (await Covers.fill(Cover.keep).catch(() => 0)) { outdated = true; catchUp(); } };
+  app.fillCovers = async () => { if (await Covers.fill(undefined, Cover.keep).catch(() => 0)) { outdated = true; catchUp(); } };
   app.fillGaps = () => { app.fillYears(); app.fillCovers(); };
 
   // Ein anderer Tab hat gespeichert: neu zeichnen, aber nie mitten in einer Eingabe.
@@ -77,7 +77,14 @@ const App = (() => {
     outdated = false;
     app.refresh();
   }
-  Store.events.onchange = () => { outdated = true; catchUp(); };
+  // Was nur dieses Gerät betrifft (Merklisten der Hintergrundsuche), ändert keine Seite. Dicht aufeinander Folgendes wird gebündelt.
+  let redrawAt = 0, redrawTimer;
+  Store.events.onchange = (changes) => {
+    if (Object.keys(changes).every((t) => t === 'meta')) return;
+    outdated = true;
+    clearTimeout(redrawTimer);
+    redrawTimer = setTimeout(() => { redrawAt = Date.now(); catchUp(); }, Math.max(300, redrawAt + 5000 - Date.now()));
+  };
   Store.events.onstale = () => sheet('Neue Version', [el('p', { textContent: 'Die App wurde in einem anderen Tab aktualisiert. Lade diese Seite neu, um weiterzumachen.' }), button('Neu laden', () => location.reload(), { kind: 'primary' })]);
   document.addEventListener('visibilitychange', catchUp);
 

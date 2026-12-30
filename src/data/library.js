@@ -133,13 +133,12 @@ const Library = (() => {
   // ---- Werke, Ausgaben, Duplikate
   const workKey = (item) => (item.title ? `${plain(item.title)}|${plain(surname(item.author))}` : '');
   const sameWork = (a, b) => Boolean((a.workId && a.workId === b.workId) || (workKey(a) && workKey(a) === workKey(b)));
-  const isbnOf = (item) => Isbn.to13(item.isbn13) || Isbn.to13(item.isbn10);
 
   function sameEdition(a, b) {
     if (a.media !== b.media) return false;
     if (a.asin && a.asin === b.asin) return true;
     if (a.media === 'ebook' && a.provider && b.provider && a.provider !== b.provider) return false;
-    const x = isbnOf(a), y = isbnOf(b);
+    const x = Isbn.of(a), y = Isbn.of(b);
     if (x || y) return x === y;
     return sameWork(a, b) && plain(a.publisher) === plain(b.publisher) && String(a.year || '') === String(b.year || '')
       && plain(a.narrator) === plain(b.narrator);
@@ -161,7 +160,7 @@ const Library = (() => {
   function duplicates() {
     const seen = new Set(), groups = [], byKey = new Map();
     // Gleich sein kann nur, was eine dieser Kennungen teilt. Jedes mit jedem zu vergleichen dauert bei 1000 Büchern Sekunden.
-    const keys = (i) => [i.workId && `w${i.workId}`, workKey(i) && `t${workKey(i)}`, i.asin && `a${i.asin}`, isbnOf(i) && `i${isbnOf(i)}`].filter(Boolean);
+    const keys = (i) => [i.workId && `w${i.workId}`, workKey(i) && `t${workKey(i)}`, i.asin && `a${i.asin}`, Isbn.of(i) && `i${Isbn.of(i)}`].filter(Boolean);
     const items = list({}, 'az');
     for (const item of items) for (const key of keys(item)) byKey.set(key, [...(byKey.get(key) || []), item]);
     for (const item of items) {
@@ -207,7 +206,27 @@ const Library = (() => {
     return from[Math.floor(Math.random() * from.length)];
   }
 
-  async function remove(items) {
+  // Ändert viele Medien auf einmal: change(medium) ergibt die neuen Felder. Gelesen wird der Stand von jetzt, nicht der
+  // beim Öffnen des Fensters, und gespeichert nur, was sich wirklich ändert. Ergibt { count, undo }.
+  async function changeAll(ids, change) {
+    const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
+    const done = [];
+    for (const item of ids.map((id) => Store.get('items', id)).filter(Boolean)) {
+      const after = Object.fromEntries(Object.entries(change(item)).filter(([key, value]) => !same(item[key], value)));
+      if (Object.keys(after).length) done.push({ id: item.id, after, before: Object.fromEntries(Object.keys(after).map((key) => [key, item[key] ?? (key === 'shelves' ? [] : '')])) });
+    }
+    await Store.save({ items: done.map(({ id, after }) => ({ ...Store.get('items', id), ...after })) });
+    // Zurück geht nur, was seitdem niemand anders geändert hat.
+    const undo = () => Store.save({ items: done.flatMap(({ id, before, after }) => {
+      const now = Store.get('items', id), keys = now ? Object.keys(after).filter((key) => same(now[key], after[key])) : [];
+      return keys.length ? [{ ...now, ...Object.fromEntries(keys.map((key) => [key, before[key]])) }] : [];
+    }) });
+    return { count: done.length, undo };
+  }
+
+  async function remove(list) {
+    // Der Stand von jetzt, sonst brächte "Rückgängig" einen älteren zurück.
+    const items = list.map((i) => Store.get('items', i.id)).filter(Boolean);
     const own = items.map((i) => Store.get('personal', personalId(i.id))).filter(Boolean);
     const gone = (rows) => rows.map(({ id }) => ({ id, deleted: true }));
     const lent = Store.all('loans').filter((l) => items.some((i) => i.id === l.itemId));
@@ -216,5 +235,5 @@ const Library = (() => {
   }
 
   return { loans, openLoans, loanOf, isLate, borrowers, mine, saveMine, withStatus, percent, owners, names, collection, split, authors, narrators, shelvesOf, locationName, locationOf,
-    SORTS, heading, passes, list, values, related, duplicates, linkWorks, unlink, counts, suggestion, remove, workKey };
+    SORTS, heading, passes, list, values, related, duplicates, linkWorks, unlink, counts, suggestion, changeAll, remove, workKey };
 })();

@@ -28,5 +28,8 @@ const Isbn = (() => {
     return base + (rest === 10 ? 'X' : rest);
   }
 
-  return { clean, valid: (text) => Boolean(to13(text)), validEan, to13, to10 };
+  // ISBN-13 eines Mediums oder Entwurfs, '' wenn keine gültige eingetragen ist
+  const of = (item) => to13(item.isbn13) || to13(item.isbn10);
+
+  return { of, clean, valid: (text) => Boolean(to13(text)), validEan, to13, to10 };
 })();

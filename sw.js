@@ -10,6 +10,7 @@ const FILES = [
   'src/data/store.js',
   'src/data/library.js',
   'src/services/books.js',
+  'src/services/backfill.js',
   'src/services/years.js',
   'src/services/covers.js',
   'src/services/matching.js',

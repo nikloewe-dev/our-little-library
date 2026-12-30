@@ -289,7 +289,7 @@ const Books = (() => {
   // Die Cover der Nationalbibliothek sind für fremde Seiten gesperrt (Schutz gegen automatische Abrufe).
   const isbnCover = (isbn) => `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`;
   function coverUrls(draft) {
-    const isbn = Isbn.to13(draft.isbn13) || Isbn.to13(draft.isbn10);
+    const isbn = Isbn.of(draft);
     return [...new Set([...(draft.covers || []), ...(isbn ? [isbnCover(isbn)] : [])])];
   }
 

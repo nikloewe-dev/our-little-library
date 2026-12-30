@@ -15,7 +15,7 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
     src/core/             isbn.js, format.js (Listen, Zahlen, Daten), dom.js (Bausteine, Icons)
     src/data/store.js     IndexedDB, Sicherung, Zusammenführen
     src/data/library.js   Regeln: Suche, Filter, Duplikate, Fortschritt (kein Bildschirm-Code)
-    src/services/         books.js (Buchdaten), years.js (Erstveröffentlichung nachtragen), covers.js (Cover nachtragen, nur mit ISBN), barcode.js (EAN-13 aus Bildern)
+    src/services/         books.js (Buchdaten), backfill.js (leere Felder im Hintergrund nachtragen), years.js (Erstveröffentlichung nachtragen), covers.js (Cover nachtragen, nur mit ISBN), barcode.js (EAN-13 aus Bildern)
     src/features/         eine Datei je Bildschirm; parts.js und cover.js sind gemeinsame Teile;
                           matchscan.js gibt vorhandenen Einträgen per Serien-Scan ISBN und Cover (Regeln: services/matching.js);
                           rescan.js überschreibt die Angaben eines vorhandenen Mediums

@@ -109,7 +109,7 @@ const ItemForm = (() => {
       const complain = (key, message) => { controls[key].closest('details')?.setAttribute('open', ''); controls[key].focus(); toast(message); };
       if (!next.title) return complain('title', 'Bitte gib einen Titel ein.');
       for (const key of ['isbn13', 'isbn10']) if (next[key] && !Isbn.valid(next[key])) return complain(key, 'Diese ISBN stimmt nicht. Prüfe die Ziffern oder lass das Feld leer.');
-      const isbn = Isbn.to13(next.isbn13 || next.isbn10);
+      const isbn = Isbn.of(next);
       if (isbn) Object.assign(next, { isbn13: isbn, isbn10: Isbn.to10(isbn) });
       if (next.link && !Format.webUrl(next.link)) return complain('link', 'Der Link muss mit https:// beginnen.');
       saving = true;

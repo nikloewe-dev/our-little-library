@@ -70,13 +70,43 @@ const ShelfView = (() => {
 
   // Aktionen für mehrere ausgewählte Medien
   function bulkSheet(items, shelf, done) {
-    const run = async (changes, message) => { await Store.save({ items: items.map((i) => ({ ...i, ...changes(i) })) }); close(); toast(message); done(); };
+    const ids = items.map((i) => i.id), books = items.filter((i) => i.media === 'book').map((i) => i.id);
+    let saving = false;
+    const run = async (changes, message, which = ids) => {
+      if (saving) return;
+      saving = true;
+      let result;
+      try { result = await Library.changeAll(which, changes); } catch (error) { saving = false; return toast(`Nicht gespeichert: ${error.message}`); }
+      close(); done();
+      if (!result.count) return toast('Das war schon überall so eingetragen.');
+      toast(`${message} (${Format.count(result.count, 'Medium', 'Medien')})`, { text: 'Rückgängig', run: async () => {
+        try { await result.undo(); } catch (error) { return toast(`Nicht gespeichert: ${error.message}`); }
+        toast('Rückgängig gemacht.'); App.refresh();
+      } });
+    };
     const target = select(Object.fromEntries(Parts.shelves().filter((s) => s.id !== shelf).map((s) => [s.id, s.name])), '', 'Regal wählen');
     const withTarget = async (change, message) => { if (!target.value) return toast('Wähle zuerst ein Regal.'); await run(change, message); };
-    const owner = select(Library.owners(), '', 'Besitzer wählen');
-    owner.onchange = () => owner.value && run(() => ({ owner: owner.value }), 'Besitzer geändert.');
-    const place = select(Object.fromEntries(Parts.locations().map((l) => [l.id, Library.locationName(l)])), '', 'Standort wählen');
-    place.onchange = () => place.value && run((i) => (i.media === 'book' ? { location: place.value } : {}), 'Standort geändert.');
+    // Auswählen allein ändert nichts, erst der Knopf darunter.
+    const choose = (label, options, none, count, apply) => {
+      const node = select(options, '', none), go = button(`Für ${Format.count(count, 'Medium', 'Medien')} ändern`, () => apply(node.value), { icon: 'check', kind: 'primary' });
+      go.hidden = true;
+      node.onchange = () => { go.hidden = !node.value; };
+      return [field(label, node), go];
+    };
+    const removeAll = async () => {
+      const count = Format.count(ids.length, 'Medium', 'Medien'), lent = items.filter((i) => Library.loanOf(i)).length;
+      const text = [`${count} ${ids.length === 1 ? 'wird' : 'werden'} mit Status, Bewertung und Notizen aus der Bibliothek gelöscht, nicht nur aus einem Regal.`,
+        lent && `${Format.number(lent)} davon ${lent === 1 ? 'ist' : 'sind'} gerade verliehen.`].filter(Boolean).join(' ');
+      if (saving || !await ask(`${count} löschen?`, text, `${count} löschen`, 'danger') || saving) return;
+      saving = true;
+      let undo;
+      try { undo = await Library.remove(items); } catch (error) { saving = false; return toast(`Nicht gelöscht: ${error.message}`); }
+      close(); done();
+      toast(`${count} gelöscht.`, { text: 'Rückgängig', run: async () => {
+        try { await undo(); } catch (error) { return toast(`Nicht gespeichert: ${error.message}`); }
+        toast('Rückgängig gemacht.'); App.refresh();
+      } });
+    };
     const others = (i) => (i.shelves || []).filter((s) => s !== target.value && s !== shelf);
     const close = sheet(Format.count(items.length, 'Medium ausgewählt', 'Medien ausgewählt'), el('div', { className: 'stack' },
       field('Regal', target),
@@ -84,7 +114,10 @@ const ShelfView = (() => {
       button('Neues Regal anlegen', async () => { const id = await Parts.newShelf(); if (id) await run((i) => ({ shelves: [...new Set([...(i.shelves || []), id])] }), 'Zum neuen Regal hinzugefügt.'); }, { icon: 'shelf' }),
       shelf && button('In dieses Regal verschieben', () => withTarget((i) => ({ shelves: [...others(i), target.value] }), 'Verschoben.'), { icon: 'next' }),
       shelf && button('Aus diesem Regal entfernen', () => run((i) => ({ shelves: (i.shelves || []).filter((s) => s !== shelf) }), 'Aus dem Regal entfernt.'), { icon: 'close' }),
-      field('Besitzer ändern', owner), Parts.locations().length > 0 && field('Standort ändern (gedruckte Bücher)', place)));
+      choose('Besitzer ändern', Library.owners(), 'Besitzer wählen', ids.length, (owner) => run(() => ({ owner }), 'Besitzer geändert.')),
+      Parts.locations().length > 0 && books.length > 0 && choose('Standort ändern (gedruckte Bücher)', Object.fromEntries(Parts.locations().map((l) => [l.id, Library.locationName(l)])), 'Standort wählen', books.length,
+        (location) => run(() => ({ location }), 'Standort geändert.', books)),
+      button(`${Format.count(ids.length, 'Medium', 'Medien')} löschen`, removeAll, { icon: 'trash', kind: 'danger' })));
   }
 
   // Wege von anderen Seiten: library/author/Name und library/place/Kennung

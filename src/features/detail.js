@@ -101,6 +101,7 @@ const Detail = (() => {
 
     const remove = async () => {
       if (!await ask('Löschen?', `„${item.title}“ wird mit Status, Bewertung und Notizen aus der Bibliothek gelöscht.`, 'Löschen', 'danger')) return;
+      await queue; // erst die letzten Eingaben speichern
       const undo = await Library.remove([item]);
       App.go('library');
       toast('Gelöscht.', { text: 'Rückgängig', run: async () => { await undo(); App.refresh(); } });
