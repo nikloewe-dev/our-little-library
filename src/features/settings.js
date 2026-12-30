@@ -84,7 +84,7 @@ const Settings = (() => {
         el('p', { className: 'muted small', textContent: last ? `Letzte Sicherung: ${Format.date(last)}` : 'Noch keine Sicherung gespeichert.' }),
         el('div', { className: 'row' }, button('Sicherung speichern', saveBackup, { icon: 'download', kind: 'primary' }), button('Sicherung laden', () => file.click(), { icon: 'upload' }), file)),
       (wrong > 0 || moved > 0) && Parts.section('Einträge aus den Bücherlisten',
-        wrong > 0 && el('p', { className: 'muted', textContent: `${Format.count(wrong, 'Status mit Notiz gehört', 'Status mit Notiz gehören')} zu Büchern von ${second}, ${wrong === 1 ? 'zählt' : 'zählen'} aber zu ${first}. Verschoben wird nur, was seit dem Import niemand geändert hat.` }),
+        wrong > 0 && el('p', { className: 'muted', textContent: `${Format.count(wrong, 'Notiz gehört', 'Notizen gehören')} zu Büchern von ${second}, ${wrong === 1 ? 'zählt' : 'zählen'} aber zu ${first}. Verschoben wird nur, was seit dem Import niemand geändert hat.` }),
         wrong > 0 && button(`Zu ${second} verschieben`, () => move(Library.movePersonal, wrong, second)),
         moved > 0 && el('p', { className: 'muted', textContent: `${Format.count(moved, 'Eintrag wurde', 'Einträge wurden')} zu ${second} verschoben.` }),
         moved > 0 && button(`Zurück zu ${first}`, () => move(Library.movePersonalBack, moved, first), { kind: 'quiet' })),

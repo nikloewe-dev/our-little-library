@@ -33,7 +33,7 @@ const App = (() => {
       view.back ? iconButton('back', 'Zurück', () => (depth > 0 ? history.back() : app.go(view.back))) : null,
       el('span', { className: 'bar-title', textContent: view.title || (name === 'home' ? app.name() : '') }), view.action,
       name !== 'library' && name !== 'audio' && name !== 'edit' && name !== 'new' && !view.action ? iconButton('search', 'Suchen', () => app.go('library/search')) : null,
-      !view.action && name !== 'edit' && name !== 'new' ? Parts.personButton(app.refresh) : null,
+      name !== 'edit' && name !== 'new' ? Parts.personButton(app.refresh) : null,
       name !== 'settings' && !view.action && name !== 'edit' && name !== 'new' ? iconButton('gear', 'Einstellungen', () => app.go('settings')) : null].filter(Boolean));
     $('view').className = keep ? '' : 'enter';
     $('view').replaceChildren(view.node);
@@ -82,6 +82,7 @@ const App = (() => {
   let redrawAt = 0, redrawTimer;
   Store.events.onchange = (changes) => {
     if (Object.keys(changes).every((t) => t === 'meta') && !changes.meta.some((row) => row.id === 'person')) return;
+    if (changes.meta?.some((row) => row.id === 'person')) document.querySelector('#bar .person')?.replaceWith(Parts.personButton(app.refresh));
     outdated = true;
     clearTimeout(redrawTimer);
     redrawTimer = setTimeout(() => { redrawAt = Date.now(); catchUp(); }, Math.max(300, redrawAt + 5000 - Date.now()));

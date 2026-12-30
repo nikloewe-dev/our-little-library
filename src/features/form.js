@@ -28,10 +28,10 @@ const ItemForm = (() => {
   }
 
   // options: { item (vorhanden oder Entwurf), isNew, onsave(item, status, who), saveText }
-  function build(source, { isNew, onsave, saveText = 'Speichern', withStatus = isNew }) {
+  function build(source, { isNew, onsave, saveText = 'Speichern', withStatus = isNew, who = Library.person() }) {
     let item = toItem(source);
     const audio = item.media === 'audio', printed = item.media === 'book';
-    const controls = {}, who = Library.person(); // der Anfangsstatus gilt für die Person, die das Formular geöffnet hat
+    const controls = {}; // der Anfangsstatus gilt für who: wer das Formular geöffnet oder das Buch gescannt hat
     const text = (key, label, props = {}, className = '') => {
       const node = props.rows ? el('textarea', { value: item[key], ...props }) : input({ value: item[key] || '', maxLength: 300, ...props });
       controls[key] = node;

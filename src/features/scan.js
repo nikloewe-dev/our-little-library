@@ -5,10 +5,12 @@ const Scan = (() => {
   let stream = null, run = 0, tone;
 
   // Die Serie liegt in der Datenbank, damit sie einen Neustart übersteht.
-  // Eintrag: { id, isbn, state: 'search' | 'ok' | 'choose' | 'none' | 'error', item, drafts, message }
+  // Eintrag: { id, isbn, state: 'search' | 'ok' | 'choose' | 'none' | 'error', item, drafts, message, who, owner }
+  // who und owner: wer gescannt hat und wem Neues dann gehört, auch wenn vor dem Speichern gewechselt wird
   const tray = () => Store.meta('tray', []);
   let queue = Promise.resolve();
   const change = (edit) => { queue = queue.catch(() => {}).then(() => Store.setMeta('tray', edit(tray()))); return queue; };
+  const scannedBy = () => ({ who: Library.person(), owner: Store.meta('owner', Library.person()) });
   const update = (id, changes) => change((list) => list.map((t) => (t.id === id ? { ...t, ...changes } : t)));
 
   function stop() {
@@ -44,7 +46,7 @@ const Scan = (() => {
       const { drafts } = await Books.byIsbn(entry.isbn, Add.options());
       if (drafts.length === 1) {
         const cover = await Books.findCover(drafts[0]);
-        result = { state: 'ok', item: ItemForm.toItem(drafts[0], { cover }), message: '' };
+        result = { state: 'ok', item: ItemForm.toItem({ ...drafts[0], owner: entry.owner }, { cover }), message: '' };
       } else if (drafts.length) result = { state: 'choose', drafts, message: 'Mehrere Ausgaben gefunden' };
       else result = { state: 'none', message: 'Nichts gefunden' };
     } catch (error) { result = { state: 'error', message: error.message }; }
@@ -83,7 +85,7 @@ const Scan = (() => {
         beep();
         if (each) { status.textContent = each(code); return; }
         const again = tray().some((t) => t.isbn === code);
-        const entry = { id: Store.newId(), isbn: code, state: 'search', media };
+        const entry = { id: Store.newId(), isbn: code, state: 'search', media, ...scannedBy() };
         await change((list) => [...list, entry]);
         status.textContent = again ? `${code} ist jetzt zweimal in der Liste.` : `${code} erfasst. Nächstes Buch bitte.`;
         drawTray();
@@ -179,7 +181,7 @@ const Scan = (() => {
 
   // Vom Nachscannen: ein Buch, das noch nicht in der Bibliothek steht, zum Prüfen vormerken
   const addToTray = async (isbn, drafts) => {
-    const entry = { id: Store.newId(), isbn, media: drafts[0]?.media || 'book', ...(drafts.length === 1 ? { state: 'ok', item: ItemForm.toItem(drafts[0], { cover: await Books.findCover(drafts[0]) }) } : drafts.length ? { state: 'choose', drafts, message: 'Mehrere Ausgaben gefunden' } : { state: 'none', message: 'Nichts gefunden' }) };
+    const entry = { id: Store.newId(), isbn, ...scannedBy(), media: drafts[0]?.media || 'book', ...(drafts.length === 1 ? { state: 'ok', item: ItemForm.toItem(drafts[0], { cover: await Books.findCover(drafts[0]) }) } : drafts.length ? { state: 'choose', drafts, message: 'Mehrere Ausgaben gefunden' } : { state: 'none', message: 'Nichts gefunden' }) };
     return change((all) => [...all, entry]);
   };
 
@@ -191,14 +193,14 @@ const Scan = (() => {
     const search = (entry) => { searching.add(entry.id); return resolve(entry, () => { searching.delete(entry.id); draw(); }); };
 
     function editItem(entry) {
-      const close = sheet('Prüfen und bearbeiten', ItemForm.build(entry.item || { media: entry.media, isbn13: entry.isbn }, { isNew: true, saveText: 'Übernehmen',
+      const close = sheet('Prüfen und bearbeiten', ItemForm.build(entry.item || { media: entry.media, isbn13: entry.isbn, owner: entry.owner }, { isNew: true, who: entry.who, saveText: 'Übernehmen',
         onsave: async (item, status, who) => { await update(entry.id, { state: 'ok', item, status, who, message: '' }); close(); draw(); } }));
     }
 
     function chooseItem(entry) {
       const close = sheet('Welche Ausgabe ist es?', el('div', { className: 'lines' }, entry.drafts.map((d) => el('button', { type: 'button', className: 'line', onclick: async () => {
         close();
-        await update(entry.id, { state: 'ok', item: ItemForm.toItem(d, { cover: await Books.findCover(d) }), message: '' });
+        await update(entry.id, { state: 'ok', item: ItemForm.toItem({ ...d, owner: entry.owner }, { cover: await Books.findCover(d) }), message: '' });
         draw();
       } }, el('span', { className: 'row-text' }, el('strong', { textContent: d.title }), el('span', { className: 'muted', textContent: [d.author, d.publisher, d.year].filter(Boolean).join(' · ') }))))));
     }

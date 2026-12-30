@@ -24,10 +24,14 @@ const Library = (() => {
   const misplaced = () => Store.all('personal').filter((p) => {
     const item = Store.get('items', p.itemId);
     return item?.owner === 'mother' && item.id.startsWith('liste-') && p.id === `me:${item.id}` && !Store.get('personal', `mother:${item.id}`)
-      && p.status === 'new' && !p.quotes?.length && OWN.every((key) => !p[key]) && (p.from || (p.original || p.updatedAt) <= LISTED || p.updatedAt === item.updatedAt);
+      && ['new', ''].includes(p.status) && p.notes && !p.quotes?.length && OWN.every((key) => !p[key]) && (p.from || (p.original || p.updatedAt) <= LISTED || p.updatedAt === item.updatedAt);
   });
   const moved = () => Store.all('personal').filter((p) => p.person === 'mother' && p.from === 'me' && Store.get('items', p.itemId) && !Store.get('personal', `me:${p.itemId}`));
-  const move = (rows, who) => Store.save({ personal: rows.flatMap((p) => [{ ...p, id: `${who}:${p.itemId}`, person: who, from: p.person }, { id: p.id, deleted: true }]) });
+  // Knapp neuer als jede Importdatei: So bleibt auf anderen Geräten gültig, was dort inzwischen jemand geändert hat.
+  const move = (rows, who) => Store.save({ personal: rows.flatMap((p) => {
+    const updatedAt = Math.max(p.updatedAt, LISTED);
+    return [{ ...p, id: `${who}:${p.itemId}`, person: who, from: p.person, updatedAt }, { id: p.id, deleted: true, updatedAt }];
+  }) }, { barely: true });
   const movePersonal = () => move(misplaced(), 'mother');
   const movePersonalBack = () => move(moved(), 'me');
 

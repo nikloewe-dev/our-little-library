@@ -453,6 +453,29 @@ test('Listeneinträge verschieben: nur unberührte, umkehrbar, auch mit alter Im
   equal([1, 2, 3, 4, 5].map((n) => note(n, 'mother')), ['Notiz 1', 'Notiz 2', 'Notiz 3', 'Notiz 4', '']);
 });
 
+test('Listeneinträge verschieben: leerer Status und zwei Geräte', async () => {
+  const T = 1798650166929, tag = Store.newId(), id = (n) => `liste-bibliothek-${tag}${n}`, all = [1, 2, 3];
+  // Die Datei mit den ISBNs: derselbe Eintrag, aber ohne Status und einen Schritt neuer
+  const file = (updatedAt, status) => ({ app: 'our-little-library', version: 2, items: all.map((n) => ({ ...book(id(n), { owner: 'mother' }), updatedAt })), personal: all.map((n) => ({ id: `me:${id(n)}`, itemId: id(n), person: 'me', status, notes: `Notiz ${n}`, updatedAt })) });
+  const notes = (who) => all.map((n) => Library.mine(Store.get('items', id(n)), who).notes || ''), copy = async () => JSON.parse(JSON.stringify(await Store.backup()));
+  await clear();
+  await Store.restore(file(T - 1, 'new'));
+  await Library.movePersonal();
+  const pc = await copy(); // verschoben, bevor die zweite Datei geladen wurde
+  await Store.restore(file(T, ''));
+  equal([notes('me'), notes('mother')], [['', '', ''], ['Notiz 1', 'Notiz 2', 'Notiz 3']], 'zweite Datei nach dem Verschieben');
+  // Das Handy hat die zweite Datei; dort ändert K die Notiz 1 und Ani schreibt zu Buch 2 etwas Eigenes.
+  await Store.open('our-little-library-test-2');
+  try {
+    await Store.restore(file(T - 1, 'new')); await Store.restore(file(T, ''));
+    equal(Library.misplaced().length, 3, 'leerer Status');
+    await Library.saveMine(Store.get('items', id(1)), { notes: 'K am Handy' }, 'me');
+    await Library.saveMine(Store.get('items', id(2)), { notes: 'Ani am Handy' }, 'mother');
+    await Store.restore(pc);
+    equal([notes('me'), notes('mother')], [['K am Handy', '', ''], ['Notiz 1', 'Ani am Handy', 'Notiz 3']], 'Handy nach dem Austausch');
+  } finally { await clear(); await Store.open('our-little-library-test'); }
+});
+
 test('Fortschritt', async () => {
   await clear();
   await Store.save({ items: [book('p', { pages: 400 }), book('h', { media: 'audio', runtime: 750 })] });

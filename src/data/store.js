@@ -93,12 +93,13 @@ const Store = (() => {
 
   // Eine Änderung des Benutzers: bekommt einen neuen Zeitstempel.
   // keepTime: nur für automatisch Ergänztes, das beim Zusammenführen nicht als neuer gelten soll.
-  function save(changes, { keepTime = false } = {}) {
+  // barely: knapp neuer als das Bisherige statt mit der Zeit von jetzt. Für Umgeräumtes, das keine echte Änderung verdrängen soll.
+  function save(changes, { keepTime = false, barely = false } = {}) {
     if (keepTime) return write(changes, { keepTime });
     const now = Date.now();
     const stamped = {};
     for (const [t, rows] of Object.entries(changes)) {
-      stamped[t] = rows.map((row) => ({ ...row, updatedAt: Math.max(now, (data[t].get(row.id)?.updatedAt || 0) + 1) }));
+      stamped[t] = rows.map((row) => ({ ...row, updatedAt: Math.max(barely ? (row.updatedAt || 0) + 1 : now, (data[t].get(row.id)?.updatedAt || 0) + 1) }));
     }
     return write(stamped, {});
   }
