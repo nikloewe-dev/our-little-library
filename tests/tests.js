@@ -240,6 +240,16 @@ test('Datenbank: Version 1 wird ohne Verlust erweitert', async () => {
   } finally { await Store.open('our-little-library-test'); indexedDB.deleteDatabase(name); }
 });
 
+test('Neu scannen: Gefundenes überschreibt, Persönliches bleibt', () => {
+  const item = { ...book('r', { title: 'Der Heimweg', author: 'Sebastian Fitzek', publisher: 'Von Hand', genre: 'Mein Genre', isbn13: '9783426281550', isbn10: '3426281554', noYear: true }), shelves: ['s1'], location: 'l1', price: '5', owner: 'mother', edition: 'Alt' };
+  const draft = { media: 'book', title: 'Der Heimweg', author: 'Sebastian Fitzek', publisher: 'Droemer', pages: 392, isbn13: '9783426281550', isbn10: '3426281554', workYear: '2020', owner: 'me', cover: '' };
+  equal(Rescan.changes(item, draft).map(([key]) => key), ['workYear', 'publisher', 'pages']);
+  const next = Rescan.apply(item, draft, ['workYear', 'publisher']);
+  equal([next.workYear, next.noYear, next.publisher, next.pages, next.genre, next.edition, next.shelves, next.location, next.price, next.owner, next.id], ['2020', false, 'Droemer', undefined, 'Mein Genre', 'Alt', ['s1'], 'l1', '5', 'mother', 'r']);
+  equal([Rescan.doubt(item, draft), Rescan.doubt({ ...item, title: 'Heimweg', author: 'S. Fitzek' }, draft)], ['', '']);
+  equal([/andere/.test(Rescan.doubt(item, { ...draft, isbn13: '9783551551672' })), /anderen Buch/.test(Rescan.doubt(item, { ...draft, title: 'Momo' })), /anderen Buch/.test(Rescan.doubt(item, { ...draft, author: 'Michael Ende' }))], [true, true, true]);
+});
+
 test('Fortschritt', async () => {
   await clear();
   await Store.save({ items: [book('p', { pages: 400 }), book('h', { media: 'audio', runtime: 750 })] });

@@ -124,7 +124,8 @@ const Detail = (() => {
         el('div', { className: 'row' }, button('Verknüpfen', () => linkSheet(item), { icon: 'link', kind: 'quiet' }), item.workId && button('Verknüpfung lösen', async () => { await Library.unlink(Store.get('items', id)); App.refresh(); }, { kind: 'quiet' }))),
       (item.blurb || blurbUrl) && Parts.section(audio ? 'Beschreibung' : 'Klappentext', item.blurb && el('p', { className: 'blurb', textContent: item.blurb }),
         !item.blurb && el('a', { href: blurbUrl, target: '_blank', rel: 'noopener noreferrer', textContent: 'Bei der Deutschen Nationalbibliothek lesen' })),
-      Parts.section('Angaben', el('dl', {}, facts.flatMap(([name, value]) => [el('dt', { textContent: name }), el('dd', { textContent: value })]))),
+      Parts.section('Angaben', el('dl', {}, facts.flatMap(([name, value]) => [el('dt', { textContent: name }), el('dd', { textContent: value })])),
+        button('Neu scannen und überschreiben', () => App.go(`rescan/${id}`), { icon: 'scan', kind: 'quiet' })),
       el('div', { className: 'stack' }, button('Weiteres Exemplar hinzufügen', () => { const { id: _, createdAt, updatedAt, ...copy } = Store.get('items', id); App.draft = { ...copy, shelves: [], location: '', purchaseDate: '', price: '', condition: '' }; App.go(`new/${item.media}`); }, { icon: 'copy' }),
         button('Löschen', remove, { icon: 'trash', kind: 'danger' })));
     return { title: '', back: 'library', node, action: button('Bearbeiten', () => App.go(`edit/${id}`), { icon: 'edit', kind: 'quiet' }), leave: () => { if (timer) saveNotes(); } };

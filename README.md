@@ -28,6 +28,8 @@ Speichere ab und zu eine Sicherung. Wer die Browserdaten löscht, löscht auch d
 - Das Jahr der Erstveröffentlichung kommt von der Nationalbibliothek und Wikidata.
   Es wird im Hintergrund ergänzt, wenn das Feld leer ist. Bei alten Büchern kann es um ein Jahr abweichen.
 - E-Books sucht die App über Titel und Autor. Die ASIN wird nur gespeichert, nicht gesucht.
+- Auf der Seite eines Buches überschreibt „Neu scannen und überschreiben“ die Angaben mit frisch
+  gesuchten. Vorher zeigt die App, was sich ändert.
 - Google Books nur mit eigenem Schlüssel (Einstellungen, Google Books).
 - Cover kommen von Open Library und, mit Schlüssel, von Google Books. Fehlt eines, kann man
   das Buch fotografieren.

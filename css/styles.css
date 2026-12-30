@@ -151,6 +151,10 @@ textarea { display: block; resize: vertical; line-height: 1.5; }
 .quick { display: grid; justify-items: center; align-content: start; gap: 8px; padding: 14px 4px; border: 0; border-radius: var(--radius); background: var(--paper); box-shadow: var(--shadow); font-size: .82rem; line-height: 1.25; overflow-wrap: normal; hyphens: auto; }
 .quick .icon { color: var(--brown); width: 28px; height: 28px; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.changes { display: grid; gap: 8px; margin: 14px 0; }
+.change { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--paper); cursor: pointer; }
+.change input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--dark); }
+.change > span, .change-values { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; } .change .cover { width: 60px; margin-top: 4px; }
 .quicks + .notice { margin-top: 14px; }
 .loans { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; }
 .loan { display: flex; gap: 16px; padding: 14px; border-radius: var(--radius); background: var(--paper); box-shadow: var(--shadow); }

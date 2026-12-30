@@ -52,8 +52,9 @@ const Scan = (() => {
     onchange?.();
   }
 
-  function view(media = 'book') {
-    let series = Store.meta('series', false), busy = false, last = '', lastAt = 0;
+  // lookup(isbn, target): eigene Suche statt "neues Medium hinzufügen"; dann immer nur ein Buch
+  function view(media = 'book', { lookup } = {}) {
+    let series = !lookup && Store.meta('series', false), busy = false, last = '', lastAt = 0;
     const video = el('video', { muted: true, playsInline: true, 'aria-label': 'Kamerabild' });
     const status = el('p', { className: 'scan-status', role: 'status' });
     const target = el('div', { className: 'results', 'aria-live': 'polite' });
@@ -94,7 +95,7 @@ const Scan = (() => {
       camera.hidden = true;
       retry.hidden = false;
       status.textContent = '';
-      await Add.lookup(code, media, target);
+      await (lookup ? lookup(code, target) : Add.lookup(code, media, target));
       busy = false;
     }
 
@@ -164,8 +165,8 @@ const Scan = (() => {
     };
 
     const node = el('div', { className: 'scan' },
-      choice('Art des Scannens', { one: 'Ein Buch', many: 'Mehrere nacheinander' }, series ? 'many' : 'one', (v) => { series = v === 'many'; Store.setMeta('series', series); }),
-      camera, status, el('div', { className: 'row center' }, retry), trayBox, target, form,
+      !lookup && choice('Art des Scannens', { one: 'Ein Buch', many: 'Mehrere nacheinander' }, series ? 'many' : 'one', (v) => { series = v === 'many'; Store.setMeta('series', series); }),
+      camera, status, el('div', { className: 'row center' }, retry), !lookup && trayBox, target, form,
       el('div', { className: 'row center' }, photo, button('Foto eines Barcodes', () => photo.click(), { icon: 'camera', kind: 'quiet' })));
     drawTray();
     return { title: 'Scannen', back: 'home', node, ready: start, leave: stop };

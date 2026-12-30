@@ -17,6 +17,7 @@ const FILES = [
   'src/features/form.js',
   'src/features/add.js',
   'src/features/scan.js',
+  'src/features/rescan.js',
   'src/features/loans.js',
   'src/features/home.js',
   'src/features/shelf-view.js',

@@ -13,17 +13,18 @@ const Add = (() => {
       el('span', { className: 'muted small', textContent: [draft.publisher, draft.year, draft.binding, draft.runtime && Format.duration(draft.runtime), draft.language].filter(Boolean).join(' · ') })), icon('next'));
 
   // Sucht eine ISBN und öffnet das Formular. target: Ort für Meldungen und Auswahl
-  async function lookup(isbn, media, target) {
+  // onpick(entwurf): etwas anderes mit dem Ergebnis tun
+  async function lookup(isbn, media, target, onpick = open) {
     target.replaceChildren(el('p', { className: 'loading', role: 'status', textContent: `Suche ISBN ${isbn} …` }));
     target.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    const manual = () => button('Selbst eintragen', () => open({ media, isbn13: Isbn.to13(isbn) }), { icon: 'edit' });
-    const again = () => button('Erneut suchen', () => lookup(isbn, media, target), { icon: 'refresh', kind: 'primary' });
+    const manual = () => (onpick === open ? button('Selbst eintragen', () => open({ media, isbn13: Isbn.to13(isbn) }), { icon: 'edit' }) : '');
+    const again = () => button('Erneut suchen', () => lookup(isbn, media, target, onpick), { icon: 'refresh', kind: 'primary' });
     try {
       const { drafts: found, incomplete } = await Books.byIsbn(isbn, options());
       const drafts = media === 'ebook' ? found.map((d) => (d.media === 'book' ? Books.asEbook(d) : d)) : found;
       if (!target.isConnected) return;
-      if (drafts.length === 1) return open(drafts[0]);
-      if (drafts.length) target.replaceChildren(el('h2', { textContent: 'Welche Ausgabe ist es?' }), el('div', { className: 'lines' }, drafts.map((d) => result(d, open))), manual());
+      if (drafts.length === 1) return await onpick(drafts[0]);
+      if (drafts.length) target.replaceChildren(el('h2', { textContent: 'Welche Ausgabe ist es?' }), el('div', { className: 'lines' }, drafts.map((d) => result(d, onpick))), manual());
       else target.replaceChildren(empty(`Zur ISBN ${isbn} wurde nichts gefunden.${incomplete ? ' Eine der Buchdatenbanken hat nicht geantwortet.' : ''}`, again(), manual()));
     } catch (error) {
       if (target.isConnected) target.replaceChildren(empty(error.message, again(), manual()));

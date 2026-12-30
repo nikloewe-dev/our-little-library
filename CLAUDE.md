@@ -16,7 +16,8 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
     src/data/store.js     IndexedDB, Sicherung, Zusammenführen
     src/data/library.js   Regeln: Suche, Filter, Duplikate, Fortschritt (kein Bildschirm-Code)
     src/services/         books.js (Buchdaten), years.js (Erstveröffentlichung nachtragen), barcode.js (EAN-13 aus Bildern)
-    src/features/         eine Datei je Bildschirm; parts.js und cover.js sind gemeinsame Teile
+    src/features/         eine Datei je Bildschirm; parts.js und cover.js sind gemeinsame Teile;
+                          rescan.js überschreibt die Angaben eines vorhandenen Mediums
     src/main.js           Start, Navigation, App.go(), App.refresh()
 
 - Klassische Skripte, keine ES-Module: `import` geht nicht mit `file://`.
