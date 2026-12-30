@@ -1,0 +1,183 @@
+// Regeln der Bibliothek: Suche, Filter, Sortierung, Duplikate, Fortschritt. Kein Bildschirm-Code.
+// Global: Library. Benutzt: Store, Format, Isbn
+'use strict';
+const Library = (() => {
+  const ME = 'me'; // Es gibt vorerst eine Person. Persönliches ist trotzdem pro Person gespeichert.
+  const { plain } = Format;
+
+  // ---- Persönliches (Status, Bewertung, Notizen)
+  const personalId = (itemId) => `${ME}:${itemId}`;
+  const mine = (item) => Store.get('personal', personalId(item.id)) || { id: personalId(item.id), itemId: item.id, person: ME, status: 'new' };
+  const saveMine = (item, changes) => Store.save({ personal: [{ ...mine(item), ...changes }] });
+
+  function withStatus(item, own, status) {
+    const next = { ...own, status };
+    if (status === 'now' || status === 'done') next.started = own.started || (status === 'now' ? Format.today() : '');
+    if (status === 'done') next.finished = own.finished || Format.today();
+    return next;
+  }
+
+  // null, wenn nichts eingetragen ist
+  function percent(item, own = mine(item)) {
+    if (own.status === 'done') return 100;
+    const [done, total] = item.media === 'audio' ? [own.minutes, item.runtime] : [own.page, item.pages];
+    if (!Number(done) || !Number(total)) return null;
+    return Math.min(100, Math.round(done / total * 100));
+  }
+
+  // ---- Besitzer
+  const names = () => ({ me: '', mother: '', ...Store.get('settings', 'names') });
+  function owners() {
+    const n = names();
+    return { me: n.me || 'Ich', mother: n.mother || 'Mutter', shared: 'Gemeinsam' };
+  }
+  function collection(owner, what = 'Bücher') {
+    const n = names();
+    if (owner === 'me') return `Meine ${what}`;
+    if (owner === 'shared') return `Gemeinsame ${what}`;
+    return n.mother ? `${what} von ${n.mother}` : `${what} meiner Mutter`;
+  }
+
+  // ---- Listenwerte
+  const split = (text) => String(text || '').split(/[,;]/).map((t) => t.trim()).filter(Boolean);
+  const people = (first, others) => [first, ...split(others)].filter(Boolean);
+  const authors = (item) => people(item.author, item.authors2);
+  const narrators = (item) => people(item.narrator, item.narrators2);
+  const shelvesOf = (item) => (item.shelves || []).map((id) => Store.get('shelves', id)).filter(Boolean);
+  const locationName = (l) => (l ? [l.room, l.bookcase, l.compartment].filter(Boolean).join(' · ') : '');
+  const locationOf = (item) => locationName(Store.get('locations', item.location));
+
+  // ---- Suche, Filter, Sortierung
+  function matches(item, text) {
+    const words = plain(text).split(' ').filter(Boolean);
+    if (!words.length) return true;
+    const isbn = Isbn.clean(text);
+    if (isbn.length >= 6 && !/[a-wyz]/i.test(text) && [item.isbn13, item.isbn10].some((i) => i && i.includes(isbn))) return true;
+    const hay = plain([item.title, item.subtitle, item.originalTitle, item.author, item.authors2, item.narrator, item.narrators2,
+      item.isbn13, item.isbn10, item.asin, item.publisher, item.genre, item.blurb, item.provider,
+      owners()[item.owner], collection(item.owner)].join(' '));
+    return words.every((w) => hay.includes(w));
+  }
+
+  const unread = (own) => own.status === 'new' || own.status === 'want';
+
+  function passes(item, f) {
+    const own = mine(item);
+    const year = Number(item.year) || 0;
+    return (!f.media || item.media === f.media)
+      && (!f.owner || item.owner === f.owner)
+      && (!f.status || own.status === f.status)
+      && (!f.genre || split(item.genre).includes(f.genre))
+      && (!f.author || authors(item).includes(f.author))
+      && (!f.narrator || narrators(item).includes(f.narrator))
+      && (!f.publisher || item.publisher === f.publisher)
+      && (!f.yearFrom || year >= Number(f.yearFrom))
+      && (!f.yearTo || (year > 0 && year <= Number(f.yearTo)))
+      && (!f.rating || (own.rating || 0) >= Number(f.rating))
+      && (!f.language || item.language === f.language)
+      && (!f.condition || item.condition === f.condition)
+      && (!f.provider || item.provider === f.provider)
+      && (!f.shelf || (item.shelves || []).includes(f.shelf))
+      && (!f.location || item.location === f.location)
+      && (!f.text || matches(item, f.text));
+  }
+
+  const SORTS = {
+    added: 'Zuletzt hinzugefügt', edited: 'Zuletzt bearbeitet', az: 'Titel A–Z', za: 'Titel Z–A', author: 'Autor',
+    workYear: 'Erscheinungsjahr (Werk)', year: 'Erscheinungsjahr (Ausgabe)', rating: 'Bewertung', runtime: 'Hörbuchlaufzeit',
+  };
+  const compare = new Intl.Collator('de', { numeric: true, sensitivity: 'base' }).compare;
+  const surname = (name) => String(name || '').trim().split(' ').at(-1);
+  const byTitle = (a, b) => compare(a.title, b.title);
+  const down = (value) => (a, b) => (Number(value(b)) || 0) - (Number(value(a)) || 0) || byTitle(a, b);
+  const touched = (item) => Math.max(item.updatedAt || 0, mine(item).updatedAt || 0);
+  const ORDER = {
+    added: down((i) => i.createdAt), edited: down(touched), az: byTitle, za: (a, b) => byTitle(b, a),
+    // Ohne Autor ans Ende
+    author: (a, b) => !a.author - !b.author || compare(surname(a.author), surname(b.author)) || byTitle(a, b),
+    workYear: down((i) => i.workYear || i.year), year: down((i) => i.year), rating: down((i) => mine(i).rating), runtime: down((i) => i.runtime),
+  };
+  const list = (filter = {}, sort = 'added') => Store.all('items').filter((i) => passes(i, filter)).sort(ORDER[sort] || ORDER.added);
+
+  // Alle vorkommenden Werte, für die Auswahl im Filter
+  function values(pick) {
+    return [...new Set(Store.all('items').flatMap(pick).filter(Boolean))].sort(compare);
+  }
+
+  // ---- Werke, Ausgaben, Duplikate
+  const workKey = (item) => (item.title ? `${plain(item.title)}|${plain(surname(item.author))}` : '');
+  const sameWork = (a, b) => Boolean((a.workId && a.workId === b.workId) || (workKey(a) && workKey(a) === workKey(b)));
+  const isbnOf = (item) => Isbn.to13(item.isbn13) || Isbn.to13(item.isbn10);
+
+  function sameEdition(a, b) {
+    if (a.media !== b.media) return false;
+    const x = isbnOf(a), y = isbnOf(b);
+    if (x || y) return x === y;
+    return sameWork(a, b) && plain(a.publisher) === plain(b.publisher) && String(a.year || '') === String(b.year || '')
+      && plain(a.narrator) === plain(b.narrator);
+  }
+
+  // Was von diesem Werk schon da ist: dieselbe Ausgabe, eine andere Ausgabe, die andere Medienart
+  function related(item) {
+    const found = { same: [], edition: [], format: [] };
+    for (const other of Store.all('items')) {
+      if (other.id === item.id) continue;
+      if (sameEdition(item, other)) found.same.push(other);
+      else if (sameWork(item, other)) found[item.media === other.media ? 'edition' : 'format'].push(other);
+    }
+    return found;
+  }
+
+  // Gruppen gleicher Medienart, in denen etwas mehrfach vorhanden ist
+  function duplicates() {
+    const seen = new Set(), groups = [];
+    for (const item of list({}, 'az')) {
+      if (seen.has(item.id)) continue;
+      const { same, edition } = related(item);
+      const group = [item, ...same, ...edition].filter((i) => !seen.has(i.id));
+      if (group.length < 2) continue;
+      group.forEach((i) => seen.add(i.id));
+      groups.push({ items: group, sameEdition: group.some((a, n) => group.some((b, m) => n < m && sameEdition(a, b))) });
+    }
+    return groups;
+  }
+
+  // Verknüpft zwei Medien von Hand als dasselbe Werk (zum Beispiel bei verschiedenen Titeln).
+  function linkWorks(a, b) {
+    const ids = [a.workId, b.workId].filter(Boolean);
+    const workId = ids[0] || Store.newId();
+    const items = Store.all('items').filter((i) => i.id === a.id || i.id === b.id || (i.workId && ids.includes(i.workId)));
+    return Store.save({ items: items.map((i) => ({ ...i, workId })) });
+  }
+  const unlink = (item) => Store.save({ items: [{ ...item, workId: '' }] });
+
+  // ---- Zahlen für die Startseite
+  function counts() {
+    const items = Store.all('items');
+    const n = (test) => items.filter(test).length;
+    const book = (i) => i.media === 'book';
+    return {
+      all: items.length, books: n(book), audio: n((i) => !book(i)),
+      me: n((i) => i.owner === 'me'), mother: n((i) => i.owner === 'mother'), shared: n((i) => i.owner === 'shared'),
+      read: n((i) => book(i) && mine(i).status === 'done'), unread: n((i) => book(i) && unread(mine(i))),
+      heard: n((i) => !book(i) && mine(i).status === 'done'),
+    };
+  }
+
+  function suggestion(filter, notId) {
+    const pool = Store.all('items').filter((i) => passes(i, filter) && unread(mine(i)));
+    const other = pool.filter((i) => i.id !== notId);
+    const from = other.length ? other : pool;
+    return from[Math.floor(Math.random() * from.length)];
+  }
+
+  async function remove(items) {
+    const own = items.map((i) => Store.get('personal', personalId(i.id))).filter(Boolean);
+    const gone = (rows) => rows.map(({ id }) => ({ id, deleted: true }));
+    await Store.save({ items: gone(items), personal: gone(own) });
+    return () => Store.save({ items, personal: own }); // rückgängig machen
+  }
+
+  return { mine, saveMine, withStatus, percent, owners, names, collection, split, authors, narrators, shelvesOf, locationName, locationOf,
+    SORTS, list, values, related, duplicates, linkWorks, unlink, counts, suggestion, remove, workKey };
+})();

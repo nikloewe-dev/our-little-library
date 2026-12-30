@@ -1,0 +1,48 @@
+# Our Little Library: Hinweise für die Entwicklung
+
+Private Bücherverwaltung für eine Person, Android-Handy und PC. HTML, CSS und JavaScript ohne
+Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
+
+## Starten und testen
+- Starten: `index.html` doppelklicken. Kamera und Offline-Betrieb brauchen https oder localhost.
+- Tests: `tests/tests.html` im Browser öffnen (eigene Datenbank, kein Internet nötig). Nach jeder
+  Änderung ausführen. Über einen Webserver prüfen sie auch die Dateilisten.
+- Geänderte Bildschirme bei 390 px und ab 900 px Breite ansehen.
+
+## Aufbau
+    index.html            Rahmen; lädt die Skripte in der richtigen Reihenfolge
+    sw.js                 Offline-Kopie (muss im Hauptordner bleiben)
+    src/core/             isbn.js, format.js (Listen, Zahlen, Daten), dom.js (Bausteine, Icons)
+    src/data/store.js     IndexedDB, Sicherung, Zusammenführen
+    src/data/library.js   Regeln: Suche, Filter, Duplikate, Fortschritt (kein Bildschirm-Code)
+    src/services/         books.js (Buchdaten), barcode.js (EAN-13 aus Bildern)
+    src/features/         eine Datei je Bildschirm; parts.js und cover.js sind gemeinsame Teile
+    src/main.js           Start, Navigation, App.go(), App.refresh()
+
+- Klassische Skripte, keine ES-Module: `import` geht nicht mit `file://`.
+- Ein Modul je Datei; der Kopfkommentar nennt sein Global und was es benutzt.
+- Neue Datei: in `index.html` und in `sw.js` eintragen.
+- Elemente mit `el()` bauen, nie Daten in `innerHTML`. Links vor dem Öffnen durch `Format.webUrl()`.
+- Eine Ansicht gibt `{ title, node, back?, action?, ready?, leave? }` zurück.
+
+## Daten
+- `items`: Medien. `media` ist `book` oder `audio`, `owner` ist `me`, `mother` oder `shared`,
+  `shelves` eine Liste von Kennungen, `cover` eine Webadresse oder der Schlüssel eines eigenen Bildes,
+  `runtime` in Minuten, `workId` verbindet von Hand verknüpfte Ausgaben.
+- `personal`: Status, Fortschritt, Bewertung, Notizen, Zitate. Schlüssel `person:medium`. Es gibt
+  vorerst nur die Person `me`; eine zweite braucht nur eine zweite Kennung.
+- `shelves`, `locations`, `settings` (Namen); `covers` (Bilder); `meta` (nur dieses Gerät: Ansicht,
+  Google-Schlüssel, Scan-Liste; nie in der Sicherung).
+
+## Regeln
+1. Gelöschtes bleibt als `deleted: true` stehen, sonst bringt eine alte Sicherung es zurück.
+2. Änderungen immer über `Store.save()` (setzt den Zeitstempel für das Zusammenführen).
+3. Datenbank nur mit neuer Versionsnummer ändern; vorhandene Daten müssen erhalten bleiben.
+4. Nur Cover zur genauen Ausgabe übernehmen. Die Cover der Nationalbibliothek (portal.dnb.de) sind
+   gegen automatische Abrufe geschützt: nicht benutzen und nicht umgehen.
+5. Keine kostenpflichtigen Dienste ohne Zustimmung. Google Books nur mit eigenem Schlüssel.
+
+## Stand (Dezember 2026)
+Stufe 1 ist gebaut. Stufe 2 fehlt noch: Ausleihe, Wunschliste, Empfehlungen an die andere Person,
+Statistiken. Später: zweites Profil, Sync mit Anmeldung.
+Noch nicht geprüft: Scannen mit einer echten Kamera und die Installation auf einem Handy.
