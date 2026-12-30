@@ -11,9 +11,7 @@ const Years = (() => {
   const key = (item) => `${item.title}|${item.author}`;
   const tried = () => Store.meta('yearTried', {});
   const later = (item, days) => Store.setMeta('yearTried', { ...tried(), [item.id]: { key: key(item), until: Date.now() + days * DAY } });
-  // Von Hand geleert: nicht wieder füllen.
-  const skip = (item) => later(item, 36500);
-  const open = (item) => { const t = tried()[item.id]; return !item.workYear && item.title && item.author && !(t && t.key === key(item) && t.until > Date.now()); };
+  const open = (item) => { const t = tried()[item.id]; return !item.workYear && !item.noYear && item.title && item.author && !(t && t.key === key(item) && t.until > Date.now()); };
 
   let running = null, again = false;
   // Ergänzt nur leere Felder. Gibt die Anzahl der ergänzten Medien zurück.
@@ -37,7 +35,7 @@ const Years = (() => {
         }
         // In der Zwischenzeit kann das Medium geändert oder gelöscht worden sein.
         const now = Store.get('items', id);
-        if (!now || now.workYear || key(now) !== key(item)) continue;
+        if (!now || !open(now) || key(now) !== key(item)) continue;
         // Der Zeitstempel bleibt: Das Nachtragen darf keine echte Änderung eines anderen Geräts verdrängen.
         if (year) { await Store.save({ items: [{ ...now, workYear: year }] }, { keepTime: true }); filled++; } else await later(now, 30);
         await new Promise((next) => setTimeout(next, pause));
@@ -46,5 +44,5 @@ const Years = (() => {
     return filled;
   }
 
-  return { find, fill, skip };
+  return { find, fill };
 })();

@@ -50,10 +50,10 @@ const Loans = (() => {
 
   // Abschnitt auf der Detailseite
   function section(item) {
-    const now = Library.loanOf(item), history = Library.loans().filter((l) => l.itemId === item.id && l.returned);
+    const open = Library.openLoans(item), history = Library.loans().filter((l) => l.itemId === item.id && l.returned);
     return Parts.section('Ausleihe',
-      now ? [el('p', {}, `Ausgeliehen an ${now.to}, ${dates(now)} `, lateBadge(now)), now.notes && el('p', { className: 'muted', textContent: now.notes }), actions(item, now)]
-        : button('Ausleihen', () => edit(item), { icon: 'lend', kind: 'quiet' }),
+      open.map((l) => [el('p', {}, `Ausgeliehen an ${l.to}, ${dates(l)} `, lateBadge(l)), l.notes && el('p', { className: 'muted', textContent: l.notes }), actions(item, l)]),
+      !open.length && button('Ausleihen', () => edit(item), { icon: 'lend', kind: 'quiet' }),
       history.length > 0 && el('details', {}, el('summary', { textContent: `Bisherige Ausleihen (${history.length})` }), el('div', { className: 'lines' }, history.map((l) => el('button', { type: 'button', className: 'line', onclick: () => edit(item, l) },
         el('span', { className: 'row-text' }, el('strong', { textContent: l.to }), el('span', { className: 'muted small', textContent: past(l) }), l.notes && el('span', { className: 'muted small', textContent: l.notes })))))));
   }

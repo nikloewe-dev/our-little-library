@@ -125,11 +125,45 @@ test('Erstveröffentlichung: ältester Eintrag desselben Werkes', () => {
   equal([t.translated, t.born, t.originalTitle, t.author], [true, 1954, 'Män som hatar kvinnor', 'Stieg Larsson']);
 });
 
+test('Erstveröffentlichung: nur derselbe Autor, keine Sammlungen', async () => {
+  const pairs = [['J. K. Rowling', 'Joanne K. Rowling', true], ['Franz Kafka', 'Xaver Kafka', false], ['E.T.A. Hoffmann', 'Ernst Theodor Amadeus Hoffmann', true], ['Michael Ende', 'Michael Ender', false], ['', '', false]];
+  for (const [a, b, want] of pairs) equal([Books.sameAuthor(a, b), Books.sameAuthor(b, a)], [want, want], `${a} / ${b}`);
+  equal([Books.sameAuthor('Franz Kafka', 'Kafka'), Books.sameAuthor('Kafka', 'Xaver Kafka')], [true, false]);
+  equal([await Books.firstYear({ title: 'Gedichte', author: 'Friedrich Schiller' }), await Books.firstYear({ title: 'Sämtliche Werke', author: 'Franz Kafka' })], ['', '']);
+});
+
+test('Zwei Tabs: Änderungen des anderen bleiben erhalten', async () => {
+  await clear();
+  await Store.save({ items: [book('a', { title: 'Alt', author: 'A' })] });
+  await Library.saveMine(Store.get('items', 'a'), { notes: 'eins' });
+  // Der andere Tab schreibt an der eigenen Kopie vorbei in die Datenbank.
+  const raw = await new Promise((done) => { const r = indexedDB.open('our-little-library-test'); r.onsuccess = () => done(r.result); });
+  const other = (table, id, changes) => new Promise((done) => { const tx = raw.transaction(table, 'readwrite'), s = tx.objectStore(table); s.get(id).onsuccess = (e) => s.put({ ...e.target.result, ...changes }); tx.oncomplete = done; });
+  await other('personal', 'me:a', { notes: 'zwei', updatedAt: Date.now() + 5000 });
+  await other('items', 'a', { workYear: '1995' });
+  await Library.saveMine(Store.get('items', 'a'), { rating: 4 });
+  await Store.save({ items: [{ ...Store.get('items', 'a'), title: 'Neu' }] });
+  await Store.save({ items: [{ ...Store.get('items', 'a'), workYear: '1900' }] }, { keepTime: true });
+  raw.close();
+  await Store.reload();
+  const own = Library.mine({ id: 'a' }), item = Store.get('items', 'a');
+  equal([own.notes, own.rating, item.title, item.author], ['zwei', 4, 'Neu', 'A']);
+});
+
+test('Sicherung mit falschen Feldarten macht nichts kaputt', async () => {
+  await clear();
+  const updatedAt = Date.now() + 1000;
+  await Store.restore({ app: 'our-little-library', version: 2, items: [{ id: 'k1', updatedAt, title: { a: 1 }, media: 'film', owner: 5, shelves: 'Krimis', pages: 'viele', author: ['x'] }],
+    personal: [{ id: 'me:k1', itemId: 'k1', updatedAt, status: 'kaputt', quotes: 'nein', notes: 7 }], loans: [{ id: 'kl', itemId: 'k1', updatedAt }] });
+  const item = Store.get('items', 'k1'), own = Library.mine(item);
+  equal([item.title, item.media, item.owner, item.shelves, item.pages, item.author, own.status, own.quotes, own.notes], ['Ohne Titel', 'book', 'me', [], 0, '', 'new', [], '7']);
+  equal([Library.loans().length, Library.borrowers()], [1, []]);
+});
+
 test('Erstveröffentlichung nachtragen: nur leere Felder, Zeitstempel bleibt', async () => {
   await clear();
   await Store.setMeta('yearTried', {});
-  await Store.save({ items: [book('leer', { author: 'A' }), book('hand', { author: 'A', workYear: '1950' }), book('nichts', { author: 'A' }), book('ohne'), book('geleert', { author: 'A' })] });
-  await Years.skip(Store.get('items', 'geleert'));
+  await Store.save({ items: [book('leer', { author: 'A' }), book('hand', { author: 'A', workYear: '1950' }), book('nichts', { author: 'A' }), book('ohne'), book('geleert', { author: 'A', noYear: true })] });
   const before = Store.get('items', 'leer').updatedAt, original = Books.firstYear, asked = [];
   Books.firstYear = async (item) => { asked.push(item.id); return item.id === 'leer' ? '1995' : ''; };
   try { equal(await Years.fill(0), 1); equal(await Years.fill(0), 0); } finally { Books.firstYear = original; }
@@ -179,6 +213,9 @@ test('Ausleihe: Filter, überfällig, Löschen und Sicherung', async () => {
   const ids = (lent) => Library.list({ lent }).map((i) => i.id).sort();
   equal([ids('out'), ids('late'), ids('in')], [['a', 'b'], ['a'], ['c']]);
   equal([Library.counts().lent, Library.counts().late, Library.borrowers()], [2, 1, ['Jana', 'Tom']]);
+  await Store.save({ loans: [{ id: 'l4', itemId: 'b', to: 'Eva', since: '2020-01-02', due: '2020-03-01', returned: '' }] });
+  equal([Library.openLoans(Store.get('items', 'b')).map((l) => l.to), ids('late'), Library.counts().late], [['Eva', 'Tom'], ['a', 'b'], 2], 'zwei offene Ausleihen');
+  await Store.remove('loans', ['l4']);
   const file = JSON.parse(JSON.stringify(await Store.backup()));
   const undo = await Library.remove([Store.get('items', 'a')]);
   equal([Library.loans().length, Store.get('loans', 'l1')], [2, undefined]);
@@ -188,8 +225,7 @@ test('Ausleihe: Filter, überfällig, Löschen und Sicherung', async () => {
 });
 
 test('Datenbank: Version 1 wird ohne Verlust erweitert', async () => {
-  const name = 'our-little-library-test-alt';
-  await new Promise((done) => { indexedDB.deleteDatabase(name).onsuccess = done; });
+  const name = `our-little-library-test-${Store.newId()}`;
   await new Promise((done, fail) => {
     const req = indexedDB.open(name, 1);
     req.onerror = fail;
@@ -201,7 +237,7 @@ test('Datenbank: Version 1 wird ohne Verlust erweitert', async () => {
     equal(Library.list().map((i) => i.title), ['Altes Buch']);
     await Store.save({ loans: [{ id: 'x', itemId: 'alt', to: 'Jana', since: '2020-01-01' }] });
     equal(Library.counts().lent, 1);
-  } finally { await Store.open('our-little-library-test'); }
+  } finally { await Store.open('our-little-library-test'); indexedDB.deleteDatabase(name); }
 });
 
 test('Fortschritt', async () => {

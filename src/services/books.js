@@ -222,18 +222,27 @@ const Books = (() => {
   // ---- Jahr, in dem das Werk zum ersten Mal erschien (nicht die Ausgabe)
   // Lieber kein Jahr als das eines anderen Werkes: Titel und Nachname müssen genau passen.
   const surname = (name) => Format.plain(String(name || '').trim().split(' ').at(-1));
+  // Gleicher Nachname, und der erste Vorname oder sein Anfangsbuchstabe passt ("J. K." und "Joanne").
+  // Nur wer allein nach dem Nachnamen sucht, bekommt jeden Vornamen: Wikidata nennt auch bloß "Kafka".
+  function sameAuthor(found, wanted) {
+    if (!surname(found) || surname(found) !== surname(wanted)) return false;
+    const [x, y] = [found, wanted].map((name) => Format.plain(name)).map((name) => (name === surname(found) ? '' : name.split(' ')[0]));
+    return !y || x === y || (x !== '' && (x.length === 1 || y.length === 1) && x[0] === y[0]);
+  }
+  // Unter diesen Titeln gibt es viele verschiedene Sammlungen; ein Jahr wäre geraten.
+  const collected = (title) => /^(gesammelte|samtliche|ausgewahlte|die schonsten) |^(gedichte|marchen|erzahlungen|novellen|briefe|werke|dramen|balladen|essays|kurzgeschichten|tagebucher|geschichten)$/.test(Format.plain(title));
   const sameTitle = (a, b) => { const x = Format.plain(a), y = Format.plain(b); return x === y || x.startsWith(`${y} oder `); };
 
   // Wertet die ältesten Einträge der Nationalbibliothek aus. Sie sammelt alles, was seit 1913 in
   // Deutschland erschien; bei deutschen Originalen ist der älteste Eintrag also die Erstausgabe.
   function earliest(records, { title, author }) {
-    const fits = records.filter((d) => d.year && sameTitle(d.title, title) && surname(author)
-      && [d.author, ...(d.authors2 || '').split(', ')].some((name) => surname(name) === surname(author)) && (!d.language || d.language === 'Deutsch'));
+    const fits = records.filter((d) => d.year && sameTitle(d.title, title)
+      && [d.author, ...(d.authors2 || '').split(', ')].some((name) => sameAuthor(name, author)) && (!d.language || d.language === 'Deutsch'));
     if (!fits.length) return { translated: false, year: '' };
     // Jahre in eckigen Klammern hat die Bibliothek geschätzt; ein sicheres kurz danach ist verlässlicher.
     const low = (list) => Math.min(...list.map((d) => Number(d.year)));
     const first = low(fits), certain = low(fits.filter((d) => !d.estimated));
-    return { born: fits.find((d) => d.born && surname(d.author) === surname(author))?.born, translated: fits.some((d) => d.translated), year: String(certain - first <= 2 ? certain : first), originalTitle: fits.find((d) => d.translated && d.originalTitle)?.originalTitle };
+    return { born: fits.find((d) => d.born && sameAuthor(d.author, author))?.born, translated: fits.some((d) => d.translated), year: String(certain - first <= 2 ? certain : first), originalTitle: fits.find((d) => d.translated && d.originalTitle)?.originalTitle };
   }
 
   const WIKIDATA = 'https://www.wikidata.org/w/api.php';
@@ -252,40 +261,28 @@ const Books = (() => {
     const ids = [...new Set(works.flatMap((w) => values(w, 'P50').map((a) => a.id)))].slice(0, 50);
     if (!ids.length) return '';
     const { entities: authors = {} } = await wikidata({ action: 'wbgetentities', props: 'labels|aliases', languages, ids: ids.join('|') });
-    const years = works.filter((w) => values(w, 'P50').some((a) => authors[a.id] && names(authors[a.id]).some((name) => surname(name) === surname(author))))
+    const years = works.filter((w) => values(w, 'P50').some((a) => authors[a.id] && names(authors[a.id]).some((name) => sameAuthor(name, author))))
       .flatMap((w) => values(w, 'P577')).filter((t) => t.precision >= 9 && t.time.startsWith('+')).map((t) => Number(t.time.slice(1, 5))).filter(Boolean);
     return years.length ? String(Math.min(...years)) : '';
   }
 
-  async function openLibraryYear(title, author) {
-    const found = await get(withParams(`${OL}/search.json`, { title, author, limit: 5, fields: 'title,author_name,first_publish_year' }), 'json', 8000);
-    const years = (found.docs || []).filter((w) => w.first_publish_year && sameTitle(w.title, title) && (w.author_name || []).some((name) => surname(name) === surname(author))).map((w) => w.first_publish_year);
-    return years.length ? String(Math.min(...years)) : '';
-  }
-
-  // Ergibt '' wenn nichts sicher passt. Wirft, wenn nichts gefunden wurde und eine Quelle ausfiel.
+  // Ergibt '' wenn nichts sicher passt. Wirft, wenn eine Quelle ausfiel, die es hätte wissen können.
+  // Open Library zählt hier nicht: Dort steht oft das Jahr irgendeiner Ausgabe oder ein falsches.
   async function firstYear({ title, author, originalTitle, year: edition }) {
-    if (!title || !author) return '';
-    let failed = false;
-    const tryIt = async (run, fallback) => { try { return await run(); } catch { failed = true; return fallback; } };
-    const german = await tryIt(async () => earliest(await dnb(`tit=${quote(title)} and per=${quote(author)} and mat=books sortby jhr/sort.ascending`, 40), { title, author }), { year: '' });
+    if (!title || !author || collected(title)) return '';
+    const german = earliest(await dnb(`tit=${quote(title)} and per=${quote(author)} and mat=books sortby jhr/sort.ascending`, 40), { title, author });
     // Ein Werk ist nie jünger als seine Ausgaben.
     const limit = Math.min(...[edition, german.year].filter(Boolean).map(Number), new Date().getFullYear());
     const ok = (y) => (y && Number(y) <= limit ? y : '');
-    // Vor 1950 ist die Sammlung lückenhaft: zuerst die anderen Quellen fragen. Wer vor 1890 geboren
-    // ist, kann schon vor ihrem Beginn veröffentlicht haben; dann zählt sie gar nicht.
+    // Vor 1950 ist die Sammlung lückenhaft: zuerst Wikidata fragen. Wer vor 1890 geboren ist,
+    // kann schon vor ihrem Beginn veröffentlicht haben; dann zählt sie gar nicht.
     const original = german.year && !german.translated;
     if (original && Number(german.year) >= 1950 && !(german.born < 1890)) return ok(german.year);
-    const titles = [...new Set([title, originalTitle, german.originalTitle].filter(Boolean))];
-    for (const source of [wikidataYear, openLibraryYear]) {
-      for (const name of titles) {
-        const found = ok(await tryIt(() => source(name, author), ''));
-        if (found) return found;
-      }
+    for (const name of new Set([title, originalTitle, german.originalTitle].filter(Boolean))) {
+      const found = ok(await wikidataYear(name, author));
+      if (found) return found;
     }
-    if (original && german.born >= 1890) return ok(german.year);
-    if (failed) throw new Error('Die Quellen antworten gerade nicht.');
-    return '';
+    return original && german.born >= 1890 ? ok(german.year) : '';
   }
 
   // ---- Cover: nur Bilder, die zu genau dieser ISBN oder Ausgabe gehören
@@ -328,5 +325,5 @@ const Books = (() => {
     return { link, provider, asin };
   }
 
-  return { byIsbn, search, sameTitle, asEbook, firstYear, earliest, coverUrls, findCover, loads, fromLink, fromMarc, runtimeOf };
+  return { byIsbn, search, sameTitle, asEbook, firstYear, earliest, sameAuthor, coverUrls, findCover, loads, fromLink, fromMarc, runtimeOf };
 })();

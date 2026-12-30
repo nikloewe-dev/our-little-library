@@ -9,7 +9,7 @@ const ItemForm = (() => {
   function toItem(draft, extra = {}) {
     const from = { ...draft, ...extra };
     const item = { id: from.id || Store.newId(), media: Format.MEDIA[from.media] ? from.media : 'book', owner: from.owner || Store.meta('owner', 'me'), createdAt: from.createdAt || Date.now(),
-      pages: Number(from.pages) || 0, runtime: Number(from.runtime) || 0, shelves: from.shelves || [] };
+      pages: Number(from.pages) || 0, runtime: Number(from.runtime) || 0, shelves: from.shelves || [], noYear: Boolean(from.noYear) };
     for (const key of TEXTS) item[key] = String(from[key] ?? '').trim();
     return item;
   }
@@ -47,6 +47,7 @@ const ItemForm = (() => {
     const status = select(Format.STATUS[item.media], source.status || 'new');
     const shelves = Parts.shelfPicker(item.shelves);
     const location = Parts.locationPicker(item.location);
+    let typed = false; // Jahr der Erstveröffentlichung von Hand geändert
     const coverBox = el('div', { className: 'form-cover' });
     const info = el('div');
 
@@ -54,6 +55,8 @@ const ItemForm = (() => {
       const next = { ...item, owner: owner.value, shelves: shelves.value, location: printed ? location.value : '' };
       for (const [key, node] of Object.entries(controls)) next[key] = node.value.trim();
       next.pages = Math.max(0, parseInt(next.pages, 10) || 0);
+      // Bewusst geleert: Das Jahr wird nicht wieder automatisch ergänzt.
+      next.noYear = !next.workYear && (typed || Boolean(item.noYear));
       if (audio) next.runtime = Math.max(0, (parseInt(hours.value, 10) || 0) * 60 + (parseInt(minutes.value, 10) || 0));
       return next;
     }
@@ -115,7 +118,6 @@ const ItemForm = (() => {
     // Nach dem Öffnen nachgetragenes Cover (Suche läuft im Hintergrund)
     form.offerCover = (url) => { if (!item.cover && url && form.isConnected) { item.cover = url; drawCover(); } };
     // Ebenso das Jahr der Erstveröffentlichung; Eingetragenes bleibt.
-    let typed = false;
     controls.workYear.addEventListener('input', () => { typed = true; });
     form.offerYear = (year) => { if (!typed && !controls.workYear.value && form.isConnected) controls.workYear.value = year; };
     return form;
@@ -130,14 +132,18 @@ const ItemForm = (() => {
     if (!old) await Store.setMeta('owner', item.owner);
     if (old?.cover && old.cover !== item.cover) await Store.dropCover(old.cover);
     Cover.keep(item.cover);
-    if (old?.workYear && !item.workYear) await Years.skip(item);
     App.fillYears();
   }
 
   function view(id) {
     const item = Store.get('items', id);
     if (!item) return { title: 'Bearbeiten', back: 'library', node: empty('Dieses Medium gibt es nicht mehr.') };
-    return { title: 'Bearbeiten', back: `item/${id}`, node: build(item, { isNew: false, onsave: async (next) => { await store(next); toast('Gespeichert.'); App.replace(`item/${id}`); } }) };
+    return { title: 'Bearbeiten', back: `item/${id}`, node: build(item, { isNew: false, onsave: async (next) => {
+      // Nur die geänderten Felder: Anderes kann inzwischen im Hintergrund oder in einem anderen Tab dazugekommen sein.
+      const now = Store.get('items', id), before = toItem(item);
+      if (!now) throw new Error('Dieses Medium wurde inzwischen gelöscht.');
+      const changed = Object.entries(next).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key]));
+      await store({ ...now, ...Object.fromEntries(changed) }); toast('Gespeichert.'); App.replace(`item/${id}`); } }) };
   }
 
   // Neues Medium; der Entwurf kommt aus App.draft
@@ -150,7 +156,7 @@ const ItemForm = (() => {
       App.replace(`item/${item.id}`);
     } });
     if (!draft.cover) Books.findCover(draft).then((url) => node.offerCover(url));
-    if (!draft.workYear) Years.find(draft).then((year) => node.offerYear(year)).catch(() => {});
+    if (!draft.workYear && !draft.noYear) Years.find(draft).then((year) => node.offerYear(year)).catch(() => {});
     return { title: Add.TITLES[draft.media], back: `add/${draft.media}`, node };
   }
 

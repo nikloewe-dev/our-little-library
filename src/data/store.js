@@ -7,7 +7,8 @@ const Store = (() => {
   const FORMAT = 'our-little-library';
   const data = Object.fromEntries(TABLES.map((t) => [t, new Map()]));
   let coverKeys = new Set();
-  let db;
+  let db, channel, stale = false;
+  const events = { onchange: null, onstale: null }; // setzt main.js: anderer Tab hat gespeichert / neuere Version läuft
 
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   const wrap = (req) => new Promise((resolve, reject) => {
@@ -21,8 +22,15 @@ const Store = (() => {
     req.onupgradeneeded = () => {
       for (const t of TABLES) if (!req.result.objectStoreNames.contains(t)) req.result.createObjectStore(t, { keyPath: 'id' });
     };
-    db = await wrap(req);
-    db.onversionchange = () => db.close();
+    const opened = await wrap(req);
+    db?.close();
+    db = opened;
+    stale = false;
+    db.onversionchange = () => { stale = true; db.close(); events.onstale?.(); };
+    // Jeder Tab hält eine eigene Kopie im Speicher; Änderungen der anderen kommen hier an.
+    channel?.close();
+    channel = new BroadcastChannel(name);
+    channel.onmessage = ({ data: changes }) => { remember(changes); events.onchange?.(); };
     await reload();
   }
 
@@ -35,15 +43,48 @@ const Store = (() => {
     }
   }
 
+  function remember(changes) {
+    for (const [t, rows] of Object.entries(changes)) for (const row of rows) {
+      if (t === 'covers') coverKeys.add(row.id);
+      else if (!(row.updatedAt < data[t].get(row.id)?.updatedAt)) data[t].set(row.id, row);
+    }
+  }
+
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // Überträgt nur, was sich gegenüber der eigenen Kopie geändert hat, auf den Stand in der Datenbank.
+  // So geht nichts verloren, was ein anderer Tab inzwischen gespeichert hat.
+  function mergeInto(stored, known, row, keepTime) {
+    if (!stored || row.deleted) return row;
+    const next = { ...stored };
+    for (const key of new Set([...Object.keys(known || {}), ...Object.keys(row)])) {
+      if (key === 'updatedAt' || same(known?.[key], row[key])) continue;
+      if (keepTime && stored[key]) continue;
+      if (key in row) next[key] = row[key]; else delete next[key];
+    }
+    next.updatedAt = keepTime ? stored.updatedAt : Math.max(row.updatedAt, stored.updatedAt + 1);
+    return next;
+  }
+
   // changes: { items: [...], shelves: [...] }. Alles wird gespeichert oder nichts.
-  function write(changes) {
+  // merge: { keepTime } gleicht jede Zeile mit der Datenbank ab, ohne wird sie ersetzt.
+  function write(changes, merge) {
+    if (stale) return Promise.reject(new Error('Die App wurde in einem anderen Tab aktualisiert. Bitte lade diese Seite neu.'));
     const names = Object.keys(changes).filter((t) => changes[t].length);
     if (!names.length) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(names, 'readwrite');
-      for (const t of names) for (const row of changes[t]) tx.objectStore(t).put(row);
+      const written = Object.fromEntries(names.map((t) => [t, []]));
+      for (const t of names) {
+        const table = tx.objectStore(t);
+        for (const row of changes[t]) {
+          const put = (final) => { table.put(final); written[t].push(final); };
+          if (merge) { const known = data[t].get(row.id) || (t === 'personal' ? { status: 'new' } : undefined); table.get(row.id).onsuccess = (e) => put(mergeInto(e.target.result, known, row, merge.keepTime)); } else put(row);
+        }
+      }
       tx.oncomplete = () => {
-        for (const t of names) for (const row of changes[t]) (t === 'covers' ? coverKeys.add(row.id) : data[t].set(row.id, row));
+        remember(written);
+        // Bilder sind groß; die anderen Tabs brauchen nur die Schlüssel.
+        channel?.postMessage({ ...written, ...(written.covers ? { covers: written.covers.map(({ id }) => ({ id })) } : {}) });
         resolve();
       };
       tx.onerror = tx.onabort = () => reject(tx.error || new Error('Speichern nicht möglich.'));
@@ -53,13 +94,13 @@ const Store = (() => {
   // Eine Änderung des Benutzers: bekommt einen neuen Zeitstempel.
   // keepTime: nur für automatisch Ergänztes, das beim Zusammenführen nicht als neuer gelten soll.
   function save(changes, { keepTime = false } = {}) {
-    if (keepTime) return write(changes);
+    if (keepTime) return write(changes, { keepTime });
     const now = Date.now();
     const stamped = {};
     for (const [t, rows] of Object.entries(changes)) {
       stamped[t] = rows.map((row) => ({ ...row, updatedAt: Math.max(now, (data[t].get(row.id)?.updatedAt || 0) + 1) }));
     }
-    return write(stamped);
+    return write(stamped, {});
   }
 
   const all = (t) => [...data[t].values()].filter((row) => !row.deleted);
@@ -80,12 +121,33 @@ const Store = (() => {
   }
 
   async function backup() {
+    await reload(); // Stand der anderen Tabs
     const file = { app: FORMAT, version: 2, createdAt: new Date().toISOString() };
     for (const t of SHARED) file[t] = [...data[t].values()];
     const own = [...new Set(all('items').map((i) => i.cover).filter((c) => c && !/^https?:/.test(c) && coverKeys.has(c)))];
     file.covers = [];
     for (const id of own) file.covers.push({ id, data: await cover(id) });
     return file;
+  }
+
+  // Eine Sicherung kann von Hand geändert oder beschädigt sein: falsche Feldarten würden Seiten unbrauchbar machen.
+  const NUMBERS = ['createdAt', 'updatedAt', 'pages', 'runtime', 'page', 'minutes', 'percent', 'rating'];
+  const CHOICES = { media: ['book', 'ebook', 'audio'], owner: ['me', 'mother', 'shared'], status: ['new', 'now', 'done', 'stopped', 'want'] };
+  const text = (value) => (['string', 'number'].includes(typeof value) ? String(value) : '');
+  function repair(row, t) {
+    if (row.deleted) return { id: row.id, deleted: true, updatedAt: row.updatedAt };
+    const next = {};
+    for (const [key, value] of Object.entries(row)) {
+      if (NUMBERS.includes(key)) next[key] = Number(value) || 0;
+      else if (key === 'shelves') next[key] = Array.isArray(value) ? value.filter((v) => typeof v === 'string') : [];
+      else if (key === 'quotes') next[key] = Array.isArray(value) ? value.filter((q) => q && typeof q === 'object').map((q) => ({ id: text(q.id) || newId(), text: text(q.text), where: text(q.where), comment: text(q.comment) })) : [];
+      else if (key === 'noYear') next[key] = value === true;
+      else if (CHOICES[key]) next[key] = CHOICES[key].includes(value) ? value : CHOICES[key][0];
+      else next[key] = text(value);
+    }
+    if (t === 'items') return { ...next, media: next.media || 'book', owner: next.owner || 'me', shelves: next.shelves || [], title: next.title || 'Ohne Titel' };
+    const defaults = { personal: { status: 'new' }, loans: { to: '', since: '', due: '', returned: '' }, shelves: { name: '' } };
+    return { ...defaults[t], ...next };
   }
 
   const validRow = (row) => row && typeof row === 'object' && typeof row.id === 'string' && Number.isFinite(row.updatedAt);
@@ -95,6 +157,7 @@ const Store = (() => {
     if (file?.app !== FORMAT || !Array.isArray(file.items)) throw new Error('Das ist keine Sicherungsdatei dieser App.');
     // Version 2 kennt E-Books und Ausleihen. Die Daten sind sonst gleich, ältere Dateien passen unverändert.
     if (file.version > 2) throw new Error('Diese Datei stammt aus einer neueren Version. Bitte zuerst die App aktualisieren.');
+    await reload(); // Stand der anderen Tabs
     const result = { added: 0, updated: 0, removed: 0 };
     const changes = {};
     // Eine falsch gehende Uhr darf einen Eintrag nicht für immer zum neuesten machen.
@@ -106,7 +169,7 @@ const Store = (() => {
         const old = data[t].get(row.id);
         const updatedAt = Math.min(row.updatedAt, latest);
         if (old && old.updatedAt >= updatedAt) continue;
-        changes[t].push({ ...row, updatedAt });
+        changes[t].push(repair({ ...row, updatedAt }, t));
         if (t !== 'items') continue;
         if (row.deleted) { if (old && !old.deleted) result.removed++; } else if (old && !old.deleted) result.updated++;
         else result.added++;
@@ -118,5 +181,5 @@ const Store = (() => {
     return result;
   }
 
-  return { open, reload, save, all, get, remove, meta, setMeta, hasCover, cover, putCover, dropCover, backup, restore, newId };
+  return { events, open, reload, save, all, get, remove, meta, setMeta, hasCover, cover, putCover, dropCover, backup, restore, newId };
 })();

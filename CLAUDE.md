@@ -28,7 +28,8 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
 ## Daten
 - `items`: Medien. `media` ist `book`, `ebook` oder `audio`, `owner` ist `me`, `mother` oder `shared`,
   `shelves` eine Liste von Kennungen, `cover` eine Webadresse oder der Schlüssel eines eigenen Bildes,
-  `year` das Jahr der Ausgabe, `workYear` das der Erstveröffentlichung, `runtime` in Minuten, `workId` verbindet von Hand verknüpfte Ausgaben.
+  `year` das Jahr der Ausgabe, `workYear` das der Erstveröffentlichung, `noYear` heißt: bewusst
+  geleert, nicht automatisch ergänzen, `runtime` in Minuten, `workId` verbindet von Hand verknüpfte Ausgaben.
 - `personal`: Status, Fortschritt (`page`, `minutes` oder beim E-Book `percent`), Bewertung, Notizen, Zitate. Schlüssel `person:medium`. Es gibt
   vorerst nur die Person `me`; eine zweite braucht nur eine zweite Kennung.
 - `loans`: Ausleihen gedruckter Bücher: `itemId`, `to`, `since`, `due`, `returned` (leer, solange
@@ -40,11 +41,13 @@ Framework, Pakete oder Bauschritt. Oberfläche und Kommentare auf Deutsch.
 ## Regeln
 1. Gelöschtes bleibt als `deleted: true` stehen, sonst bringt eine alte Sicherung es zurück.
 2. Änderungen immer über `Store.save()` (setzt den Zeitstempel für das Zusammenführen). Automatisch
-   Ergänztes mit `keepTime`, damit es keine echte Änderung eines anderen Geräts verdrängt.
+   Ergänztes mit `keepTime`, damit es keine echte Änderung eines anderen Geräts verdrängt. `save()` schreibt nur geänderte
+   Felder auf den Stand der Datenbank, weil mehrere Tabs offen sein können.
 3. Datenbank nur mit neuer Versionsnummer ändern; vorhandene Daten müssen erhalten bleiben.
 4. Nur Cover zur genauen Ausgabe übernehmen. Die Cover der Nationalbibliothek (portal.dnb.de) sind
    gegen automatische Abrufe geschützt: nicht benutzen und nicht umgehen.
-5. `workYear` nie raten und nie überschreiben: `Books.firstYear()` verlangt gleichen Titel und Nachnamen.
+5. `workYear` nie raten und nie überschreiben: `Books.firstYear()` verlangt gleichen Titel und Autor.
+   Open Library ist dafür zu ungenau (Krabat: 1900).
    Wikidata sperrt bei vielen gleichzeitigen Anfragen, deshalb immer über `Years` (eine nach der anderen).
 6. Keine kostenpflichtigen Dienste ohne Zustimmung. Google Books nur mit eigenem Schlüssel.
 

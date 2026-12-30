@@ -25,7 +25,7 @@ Speichere ab und zu eine Sicherung. Wer die Browserdaten löscht, löscht auch d
 
 ## Woher die Buchdaten kommen
 - Deutsche Nationalbibliothek und Open Library, ohne Anmeldung.
-- Das Jahr der Erstveröffentlichung kommt von der Nationalbibliothek, Wikidata und Open Library.
+- Das Jahr der Erstveröffentlichung kommt von der Nationalbibliothek und Wikidata.
   Es wird im Hintergrund ergänzt, wenn das Feld leer ist. Bei alten Büchern kann es um ein Jahr abweichen.
 - E-Books sucht die App über Titel und Autor. Die ASIN wird nur gespeichert, nicht gesucht.
 - Google Books nur mit eigenem Schlüssel (Einstellungen, Google Books).

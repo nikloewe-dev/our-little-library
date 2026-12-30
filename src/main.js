@@ -11,7 +11,8 @@ const App = (() => {
   let current = null, depth = 0;
   const scrolls = {};
 
-  const route = () => { const [name, ...rest] = decodeURIComponent(location.hash.slice(1)).split('/'); return VIEWS[name] ? [name, rest.join('/') || undefined] : ['home']; };
+  const decode = (text) => { try { return decodeURIComponent(text); } catch { return ''; } };
+  const route = () => { const [name, ...rest] = decode(location.hash.slice(1)).split('/'); return VIEWS[name] ? [name, rest.join('/') || undefined] : ['home']; };
   app.name = () => Store.get('settings', 'names')?.app || Format.APP_NAME;
   app.go = (hash) => { if (location.hash === `#${hash}`) render(false); else location.hash = hash; };
   app.replace = (hash) => { history.replaceState(history.state, '', `#${hash}`); render(false); };
@@ -57,13 +58,30 @@ const App = (() => {
   // Fehlende Jahre der Erstveröffentlichung im Hintergrund nachtragen
   app.fillYears = async () => {
     const count = await Years.fill().catch(() => 0);
-    if (count) toast(`Jahr der Erstveröffentlichung bei ${Format.count(count, 'Medium', 'Medien')} ergänzt.`);
+    // Eine Meldung mit "Rückgängig" darf nicht verdrängt werden.
+    const tell = () => (!$('toast').hidden && $('toast').querySelector('button') ? setTimeout(tell, 2000) : toast(`Jahr der Erstveröffentlichung bei ${Format.count(count, 'Medium', 'Medien')} ergänzt.`));
+    if (count) tell();
   };
+
+  // Ein anderer Tab hat gespeichert: neu zeichnen, aber nie mitten in einer Eingabe.
+  const LIVE = ['home', 'library', 'audio', 'shelves', 'item', 'loans', 'duplicates'];
+  let outdated = false;
+  function catchUp() {
+    const busy = !LIVE.includes(route()[0]) || document.querySelector('dialog[open], .pick-bar:not([hidden])')
+      || (!document.hidden && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName));
+    if (!outdated || busy) return;
+    outdated = false;
+    app.refresh();
+  }
+  Store.events.onchange = () => { outdated = true; catchUp(); };
+  Store.events.onstale = () => sheet('Neue Version', [el('p', { textContent: 'Die App wurde in einem anderen Tab aktualisiert. Lade diese Seite neu, um weiterzumachen.' }), button('Neu laden', () => location.reload(), { kind: 'primary' })]);
+  document.addEventListener('visibilitychange', catchUp);
 
   async function start() {
     for (const link of document.querySelectorAll('#nav a')) link.prepend(icon(link.dataset.icon));
     try { await Store.open(); } catch (error) {
       console.error(error);
+      if (error.name === 'VersionError') return $('view').replaceChildren(empty('Hier läuft noch eine ältere Version der App. Bitte lade die Seite neu.', button('Neu laden', () => location.reload())));
       return $('view').replaceChildren(empty('Der Speicher dieses Browsers ist nicht verfügbar. Im privaten Modus kann die App nichts speichern.'));
     }
     history.scrollRestoration = 'manual';

@@ -28,9 +28,12 @@ const Library = (() => {
 
   // ---- Ausleihe (nur gedruckte Bücher); neueste zuerst, ohne Einträge zu gelöschten Büchern
   const loans = () => Store.all('loans').filter((l) => Store.get('items', l.itemId)).sort((a, b) => String(b.returned || b.since).localeCompare(String(a.returned || a.since)));
-  const loanOf = (item) => (item.media === 'book' && Store.all('loans').find((l) => l.itemId === item.id && !l.returned)) || null;
   const isLate = (loan) => Boolean(!loan.returned && loan.due && loan.due < Format.today());
-  const borrowers = () => [...new Set(Store.all('loans').map((l) => l.to))].sort(compare);
+  // Auf zwei Geräten eingetragen, kann ein Buch mehrere offene Ausleihen haben: die früheste Rückgabe zuerst.
+  const openLoans = (item) => (item.media !== 'book' ? [] : Store.all('loans').filter((l) => l.itemId === item.id && !l.returned)
+    .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999')));
+  const loanOf = (item) => openLoans(item)[0] || null;
+  const borrowers = () => [...new Set(Store.all('loans').map((l) => l.to).filter(Boolean))].sort(compare);
   const lentAs = { out: (i) => loanOf(i), in: (i) => i.media === 'book' && !loanOf(i), late: (i) => { const l = loanOf(i); return l && isLate(l); } };
 
   // ---- Besitzer
@@ -193,6 +196,6 @@ const Library = (() => {
     return () => Store.save({ items, personal: own, loans: lent }); // rückgängig machen
   }
 
-  return { loans, loanOf, isLate, borrowers, mine, saveMine, withStatus, percent, owners, names, collection, split, authors, narrators, shelvesOf, locationName, locationOf,
+  return { loans, openLoans, loanOf, isLate, borrowers, mine, saveMine, withStatus, percent, owners, names, collection, split, authors, narrators, shelvesOf, locationName, locationOf,
     SORTS, list, values, related, duplicates, linkWorks, unlink, counts, suggestion, remove, workKey };
 })();
