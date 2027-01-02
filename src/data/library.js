@@ -2,7 +2,7 @@
 // Global: Library. Benutzt: Store, Format, Isbn
 'use strict';
 const Library = (() => {
-  const PEOPLE = { me: 'K', mother: 'Ani' }; // Kennungen mit vorgegebenem Namen; gelten für Besitzer und Persönliches
+  const PEOPLE = { me: 'Ka', mother: 'Ani' }; // Kennungen mit vorgegebenem Namen; gelten für Besitzer und Persönliches
   const { plain } = Format;
 
   // ---- Persönliches (Status, Bewertung, Notizen)
@@ -64,7 +64,7 @@ const Library = (() => {
   // Selbst eingetragene Namen; leer heißt: der vorgegebene. Die alten Vorgaben können noch in Sicherungen stehen.
   function names() {
     const n = Store.get('settings', 'names') || {};
-    return { me: n.me === 'Ich' ? '' : n.me || '', mother: n.mother === 'Mutter' ? '' : n.mother || '' };
+    return { me: ['Ich', 'K'].includes(n.me) ? '' : n.me || '', mother: n.mother === 'Mutter' ? '' : n.mother || '' };
   }
   function people() {
     const n = names();

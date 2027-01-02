@@ -55,7 +55,7 @@ const Settings = (() => {
 
   function view() {
     const names = Library.names(), appName = App.name();
-    const me = input({ value: names.me, maxLength: 30, placeholder: 'K' }), mother = input({ value: names.mother, maxLength: 30, placeholder: 'Ani' }), app = input({ value: appName, maxLength: 40 });
+    const me = input({ value: names.me, maxLength: 30, placeholder: 'Ka' }), mother = input({ value: names.mother, maxLength: 30, placeholder: 'Ani' }), app = input({ value: appName, maxLength: 40 });
     const save = el('form', { onsubmit: async (e) => {
       e.preventDefault();
       await Store.save({ settings: [{ id: 'names', me: me.value.trim(), mother: mother.value.trim(), app: app.value.trim() }] });

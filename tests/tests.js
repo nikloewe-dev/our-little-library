@@ -403,12 +403,14 @@ test('Zwei Personen: Namen, eigener Lesestand, Löschen und ältere Sicherung', 
   await clear();
   await Store.setMeta('person', '');
   equal([Library.person(), Library.owners(), Library.collection('me'), Library.collection('mother', 'Medien'), Library.collection('shared')],
-    ['me', { me: 'K', mother: 'Ani', shared: 'Gemeinsam' }, 'Bücher von K', 'Medien von Ani', 'Gemeinsame Bücher']);
+    ['me', { me: 'Ka', mother: 'Ani', shared: 'Gemeinsam' }, 'Bücher von Ka', 'Medien von Ani', 'Gemeinsame Bücher']);
   // Sicherung aus der Zeit vor den zwei Personen: alles unter 'me', dazu die alten Vorgaben als Namen
   const updatedAt = Date.now(), a = Store.newId(), b = Store.newId();
   const file = { app: 'our-little-library', version: 2, items: [{ ...book(a), updatedAt }, { ...book(b, { owner: 'mother' }), updatedAt }], personal: [{ id: `me:${a}`, itemId: a, person: 'me', status: 'done', rating: 5, updatedAt }], settings: [{ id: 'names', me: 'Ich', mother: 'Mutter', app: '', updatedAt: updatedAt + 1000 }] };
   const loaded = await Store.restore(file), one = Store.get('items', a), two = Store.get('items', b);
-  equal([loaded.added, Library.owners()[one.owner], Library.owners()[two.owner], Library.mine(one).rating, Library.list({ owner: 'mother' }).length], [2, 'K', 'Ani', 5, 1]);
+  equal([loaded.added, Library.owners()[one.owner], Library.owners()[two.owner], Library.mine(one).rating, Library.list({ owner: 'mother' }).length], [2, 'Ka', 'Ani', 5, 1]);
+  const named = async (me) => { await Store.save({ settings: [{ id: 'names', me, mother: '', app: '' }] }); return Library.nameOf('me'); };
+  equal([await named('K'), await named('Karla'), await named('')], ['Ka', 'Karla', 'Ka'], 'gespeicherter Name');
   await Library.usePerson('mother');
   equal([Library.nameOf(), Library.mine(one).status, Library.counts().read, Store.meta('owner')], ['Ani', '', 0, 'mother']);
   await Library.saveMine(one, { status: 'now', notes: 'Ani liest' });
@@ -562,12 +564,12 @@ test('Excel-Datei: Text bleibt Text, Daten und Zahlen sind echte', async () => {
   const sheets = ExcelExport.sheets(Library.list({}, 'az')), [main, loans, quotes] = sheets;
   equal([sheets.map((s) => [s.name, s.rows.length]), main.columns.some((c) => c.title === 'ASIN')], [[['Bibliothek', 2], ['Ausleihen', 2], ['Zitate', 1]], false]);
   const at = (title, row = main.rows.findIndex((r) => r[0] === '=1+1')) => main.rows[row][main.columns.findIndex((c) => c.title === title)];
-  equal(['Status (K)', 'Bewertung 1 bis 5 (K)', 'Regale', 'Standort', 'Verliehen an', 'Verliehen seit', 'Hinzugefügt am', 'Besitzer'].map((t) => at(t)), ['Gelesen', 4, 'Küche & Bad', 'Flur · A', 'Jana', '2026-12-01', '2026-12-30', 'K']);
+  equal(['Status (Ka)', 'Bewertung 1 bis 5 (Ka)', 'Regale', 'Standort', 'Verliehen an', 'Verliehen seit', 'Hinzugefügt am', 'Besitzer'].map((t) => at(t)), ['Gelesen', 4, 'Küche & Bad', 'Flur · A', 'Jana', '2026-12-01', '2026-12-30', 'Ka']);
   const doc = new DOMParser().parseFromString(Xlsx.sheetXml(main), 'application/xml');
   equal(doc.querySelector('parsererror'), null);
   const line = [...doc.querySelectorAll('row')].find((r) => r.textContent.startsWith('=1+1'));
   const cell = (title) => { const n = main.columns.findIndex((c) => c.title === title); const c = [...line.children].find((x) => x.getAttribute('r').replace(/\d/g, '') === (n > 25 ? 'A' : '') + String.fromCharCode(65 + n % 26)); return [c.getAttribute('t') || 'n', c.textContent]; };
-  equal(['Titel', 'Untertitel', 'ISBN-13', 'ISBN-10', 'Jahr dieser Ausgabe', 'Erstmals erschienen', 'Seiten', 'Kaufpreis in €', 'Gekauft am', 'Notizen (K)'].map(cell),
+  equal(['Titel', 'Untertitel', 'ISBN-13', 'ISBN-10', 'Jahr dieser Ausgabe', 'Erstmals erschienen', 'Seiten', 'Kaufpreis in €', 'Gekauft am', 'Notizen (Ka)'].map(cell),
     [['inlineStr', '=1+1'], ['inlineStr', 'Größe <b>'], ['inlineStr', '9783426281550'], ['inlineStr', '0306406152'], ['n', '2020'], ['inlineStr', 'um 1900'], ['n', '392'], ['n', '12.5'], ['n', '45351'], ['inlineStr', 'Zeile 1\nZeile 2']]);
   equal([doc.querySelectorAll('f').length, Xlsx.serial('2024-02-30'), Xlsx.serial('1850-01-01'), Xlsx.serial('')], [0, null, null, null]);
   const file = new Uint8Array(await (await Xlsx.build(sheets)).arrayBuffer());
